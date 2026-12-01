@@ -1,11 +1,11 @@
 # Kodi Media Center language file
-# Add-on Name: Jacktook Burst
+# Add-on Name: Jacktook Radar
 # Add-on id: script.jacktook.burst
 # Add-on provider: elgatito
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Jacktook Burst\n"
+"Project-Id-Version: Jacktook Radar\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2015-09-05 05:53-0400\n"
 "PO-Revision-Date: 2017-04-21 19:23-0200\n"

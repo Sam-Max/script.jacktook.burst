@@ -1,9 +1,9 @@
-# Jacktook Burst
+# Jacktook Radar
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Kodi 20+](https://img.shields.io/badge/Kodi-20%2B-17B2E7.svg)](https://kodi.tv)
 
-**Jacktook Burst is the torrent provider engine for [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) on Kodi.** It searches 84 tracker definitions in parallel and returns magnet links and `.torrent` URLs to Jacktook, which resolves and plays them. Burst never plays anything by itself.
+**Jacktook Radar is the torrent provider engine for [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) on Kodi.** It searches 84 tracker definitions in parallel and returns magnet links and `.torrent` URLs to Jacktook, which resolves and plays them. Radar never plays anything by itself.
 
 It is a fork of [Elementum Burst](https://github.com/elgatito/script.elementum.burst), adapted to Jacktook's provider API.
 
@@ -23,7 +23,7 @@ Requirements: Kodi 20 or newer and the [Jacktook](https://github.com/Sam-Max/plu
 
 1. Install the **Jacktook Repository** if you have not already.
 2. Go to **Add-ons → Install from repository → Jacktook Repository**.
-3. Select **Program add-ons → Jacktook Burst → Install**.
+3. Select **Program add-ons → Jacktook Radar → Install**.
 
 ### Install from ZIP
 
@@ -31,7 +31,7 @@ Requirements: Kodi 20 or newer and the [Jacktook](https://github.com/Sam-Max/plu
 2. In Kodi, open **Add-ons → Install from zip file** (enable *Unknown sources* first if Kodi asks).
 3. Select the downloaded ZIP.
 
-Verify the install: open **Add-ons → Program add-ons**, open Jacktook Burst settings and confirm the provider list loads.
+Verify the install: open **Add-ons → Program add-ons**, open Jacktook Radar settings and confirm the provider list loads.
 
 ## How it works
 
@@ -49,7 +49,7 @@ Jacktook ──payload──▶ Burst ──one thread per provider──▶ tra
 
 ## Configuration
 
-Settings live under **Add-ons → Program add-ons → Jacktook Burst → Settings**.
+Settings live under **Add-ons → Program add-ons → Jacktook Radar → Settings**.
 
 | Category | What you control |
 |---|---|
@@ -160,7 +160,7 @@ There is no automated test suite yet: changes are verified manually against live
 
 ## Disclaimer
 
-Jacktook Burst does not host, upload or distribute any content. It only queries publicly available torrent metadata and hands the links to Jacktook. The authors are not affiliated with any tracker.
+Jacktook Radar does not host, upload or distribute any content. It only queries publicly available torrent metadata and hands the links to Jacktook. The authors are not affiliated with any tracker.
 
 ## License
 
