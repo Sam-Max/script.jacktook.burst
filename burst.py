@@ -8,7 +8,12 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "resources", "site-packages")
 )
 
-from burst.burst import search
+# Must run before burst.client is imported: it reads settings at import time.
+from burst.migration import migrate_from_burst
+
+migrate_from_burst()
+
+from burst.burst import search  # noqa: E402
 from jacktook.provider_base import Provider, ProviderResult
 from burst.client import Client
 
