@@ -1,6 +1,6 @@
 # Kodi Media Center language file
 # Add-on Name: Jacktook Burst
-# Add-on id: script.jacktook.burst
+# Add-on id: script.jacktook.radar
 # Add-on provider: elgatito
 #
 msgid ""
