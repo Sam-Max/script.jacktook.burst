@@ -444,7 +444,7 @@ msgstr "Ссылка на файл (опционально)"
 
 msgctxt "#32158"
 msgid "Configure proxy in Jacktook in the same way as here[CR]to avoid issues with downloading torrent files."
-msgstr "Настройте прокси в elementum так же как тут,[CR]чтобы избежать проблем с загрузкой торрент-файлов."
+msgstr "Настройте прокси в Jacktook так же как тут,[CR]чтобы избежать проблем с загрузкой торрент-файлов."
 
 msgctxt "#32159"
 msgid "Network configuration"
