@@ -127,6 +127,7 @@ class MigrationTest(unittest.TestCase):
         self.assertTrue(self.migration.migrate_from_burst())
         self.assertEqual(self.set_calls, [("overrides_path", NEW_URL)])
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores chmod 0")
     def test_unreadable_old_subfolder_no_marker(self):
         self.make_old_profile('<settings version="2"><setting id="a">1</setting></settings>')
         locked = os.path.join(self.old, "providers")
@@ -203,6 +204,20 @@ class MigrationTest(unittest.TestCase):
             self.assertFalse(self.migration.migrate_from_burst())
         self.assertFalse(self.marker())
         self.assertTrue(any("disk full" in m for m in self.logs))
+
+
+
+class EntryPointOrder(unittest.TestCase):
+    def test_migration_runs_before_settings_reading_imports(self):
+        # burst.client reads settings at import time (L4), so the migration
+        # call must precede every burst.* import except burst.migration.
+        with open(os.path.join(REPO, "burst.py"), encoding="utf-8") as f:
+            lines = [l.strip() for l in f]
+        call = lines.index("migrate_from_burst()")
+        burst_imports = [i for i, l in enumerate(lines)
+                         if l.startswith("from burst.") and not l.startswith("from burst.migration")]
+        self.assertTrue(burst_imports)
+        self.assertLess(call, min(burst_imports))
 
 
 if __name__ == "__main__":
