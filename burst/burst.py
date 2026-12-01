@@ -31,7 +31,7 @@ from .provider import process
 from .providers.definitions import definitions, longest
 from .filtering import apply_filters, Filtering, cleanup_results
 from .client import Client, change_agent
-from .utils import ADDON_ICON, notify, translation, sizeof, get_icon_path, get_enabled_providers, get_alias, size_int, domain_matches, clear_errors, get_errors
+from .utils import ADDON_ICON, ADDON_NAME, notify, translation, sizeof, get_icon_path, get_enabled_providers, get_alias, size_int, domain_matches, clear_errors, get_errors
 
 log = logging.getLogger(__name__)
 
@@ -169,7 +169,7 @@ def search(payload, method="general"):
     error_dialog = None
     error_message = None
     if not payload['silent']:
-        p_dialog.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32061))
+        p_dialog.create(ADDON_NAME, translation(32061))
 
     if 'titles' in payload:
         log.debug("Translated titles from Jacktook: %s" % (repr(payload['titles'])))
@@ -200,7 +200,7 @@ def search(payload, method="general"):
                 message = ' | '.join(errors)
                 if error_dialog is None:
                     error_dialog = xbmcgui.DialogProgressBG()
-                    error_dialog.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR] errors', message)
+                    error_dialog.create(ADDON_NAME + ' errors', message)
                 elif message != error_message:
                     error_dialog.update(-1, message=message)
                 error_message = message
@@ -775,7 +775,7 @@ def cookie_sync(is_silent):
 
     p_dialog = xbmcgui.DialogProgressBG()
     if not is_silent:
-        p_dialog.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32166))
+        p_dialog.create(ADDON_NAME, translation(32166))
 
     # Try to get url to a Gist's file first, if we have Gist ID
     if not cookie_sync_gist_id or not cookie_fetch_fileurl():
