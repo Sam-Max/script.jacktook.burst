@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="script.jacktook.burst" name="Jacktook Burst (moved to Jacktook Radar)" version="0.0.102" provider-name="Sam-Max">
+    <requires>
+        <import addon="xbmc.python" version="3.0.1" />
+        <import addon="script.jacktook.radar" version="0.0.101" />
+    </requires>
+    <extension point="xbmc.python.script" library="default.py" />
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en">Jacktook Burst is now Jacktook Radar (script.jacktook.radar)</summary>
+        <description lang="en">This addon has moved to Jacktook Radar (script.jacktook.radar), which is installed automatically with this update. Your settings, providers and overrides are migrated automatically the first time Jacktook Radar runs. You can uninstall Jacktook Burst afterwards.</description>
+        <lifecyclestate type="deprecated" lang="en_GB">Jacktook Burst is now Jacktook Radar (script.jacktook.radar). Your settings are migrated automatically on Radar's first run; this addon can be uninstalled.</lifecyclestate>
+        <license>MIT</license>
+        <source>https://github.com/Sam-Max/script.jacktook.burst</source>
+        <assets>
+            <icon>icon.png</icon>
+        </assets>
+    </extension>
+</addon>
