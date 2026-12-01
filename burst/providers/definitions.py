@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from collections.abc import Mapping
 
 import logging
-from ..kodi import get_setting
+from ..kodi import get_setting, RADAR_ADDON_ID
 import xbmc
 import xbmcaddon
 import xbmcvfs
@@ -21,7 +21,7 @@ import xbmcvfs
 log = logging.getLogger(__name__)
 
 start_time = time.time()
-ADDON = xbmcaddon.Addon()
+ADDON = xbmcaddon.Addon(RADAR_ADDON_ID)
 ADDON_PATH = ADDON.getAddonInfo("path")
 ADDON_PROFILE = ADDON.getAddonInfo("profile")
 if not ADDON_PATH:

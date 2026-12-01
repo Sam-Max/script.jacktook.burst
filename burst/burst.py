@@ -11,6 +11,7 @@ import time
 import requests
 import traceback
 from binascii import unhexlify
+from functools import partial
 from threading import BoundedSemaphore, Event, Lock, Thread
 from .kodi import get_setting, set_setting
 from queue import Queue
@@ -31,7 +32,7 @@ from .provider import process
 from .providers.definitions import definitions, longest
 from .filtering import apply_filters, Filtering, cleanup_results
 from .client import Client, change_agent
-from .utils import ADDON_ICON, notify, translation, sizeof, get_icon_path, get_enabled_providers, get_alias, size_int, domain_matches, clear_errors, get_errors
+from .utils import ADDON_ICON, notify, translation, sizeof, get_icon_path, get_enabled_providers, get_alias, size_int, domain_matches, add_error, clear_errors, get_errors
 
 log = logging.getLogger(__name__)
 
@@ -39,13 +40,8 @@ log = logging.getLogger(__name__)
 def append_headers(uri, headers):
     return uri + "|" + "|".join(["%s=%s" % h for h in headers.items()])
 
-provider_names = []
-provider_results = []
-provider_cache = {}
-available_providers = 0
-request_time = time.time()
-results_lock = Lock()
-providers_done = Event()
+# Serialize searches, including cookie sync and Kodi dialogs.
+search_lock = Lock()
 parser_code = {}
 # Concurrent subpage requests per provider, more only gets us rate limited
 SUBPAGE_THREADS = 10
@@ -71,11 +67,44 @@ cookie_sync_content = None
 
 special_chars = "()\"':.[]<>/\\?"
 
-# Time when results are not needed anymore, set again for each search()
-search_deadline = time.time() + timeout
+class _SearchState:
+    def __init__(self):
+        self.request_time = time.time()
+        self.lock = Lock()
+        self.done = Event()
+        self.closed = False
+        self.results = []
+        self.cache = {}
+
+    def report_error(self, message):
+        # Reuse the dialog error collector, but never let expired workers write to it.
+        with self.lock:
+            if not self.closed:
+                add_error(message)
+
 
 def search(payload, method="general"):
-    """ Main search entrypoint
+    """ Main search entrypoint, one search at a time per process
+
+    Args:
+        payload (dict): Search payload from Jacktook.
+        method   (str): Type of search, can be ``general``, ``movie``, ``season`` or ``episode``
+
+    Returns:
+        list: All filtered results in the format Jacktook expects
+    """
+    with search_lock:
+        state = _SearchState()
+        clear_errors()
+        try:
+            return _search(payload, method, state)
+        finally:
+            with state.lock:
+                state.closed = True
+
+
+def _search(payload, method, state):
+    """ Search implementation, see search()
 
     Args:
         payload (dict): Search payload from Jacktook.
@@ -129,21 +158,6 @@ def search(payload, method="general"):
     if 'skip_auth' not in payload:
         payload['skip_auth'] = False
 
-    global request_time
-    global search_deadline
-    global provider_cache
-    global provider_names
-    global provider_results
-    global available_providers
-
-    provider_cache = {}
-    provider_names = []
-    provider_results = []
-    available_providers = 0
-    request_time = time.time()
-    providers_done.clear()
-    clear_errors()
-
     cookie_sync(payload['silent'])
     providers = get_enabled_providers(method)
 
@@ -175,23 +189,23 @@ def search(payload, method="general"):
         log.debug("Translated titles from Jacktook: %s" % (repr(payload['titles'])))
 
     providers_time = time.time()
-    search_deadline = providers_time + timeout
 
     # Count all providers before starting any, so an early finished one can't bring the counter to zero
-    available_providers = len(providers)
-    provider_names = [definitions[provider]['name'] for provider in providers]
+    total = len(providers)
+    state.remaining = total
+    state.names = [definitions[provider]['name'] for provider in providers]
     for provider in providers:
-        task = Thread(target=run_provider, args=(provider, payload, method, providers_time, timeout))
+        task = Thread(target=run_provider, args=(provider, payload, method, providers_time, timeout, state))
         task.start()
 
-    total = float(available_providers)
-
-    # Exit if all providers have returned results or timeout reached, check every 100ms
-    while time.time() - providers_time < timeout and available_providers > 0:
+    # Exit if all providers have returned results or the timeout is reached.
+    while time.time() - providers_time < timeout:
+        with state.lock:
+            available_providers = state.remaining
+        if not available_providers:
+            break
         timer = time.time() - providers_time
         log.debug("Timer: %ds / %ds" % (timer, timeout))
-        if timer > timeout:
-            break
         message = translation(32062) % available_providers if available_providers > 1 else translation(32063)
         if not payload['silent']:
             p_dialog.update(int((total - available_providers) / total * 100), message=message)
@@ -204,13 +218,18 @@ def search(payload, method="general"):
                 elif message != error_message:
                     error_dialog.update(-1, message=message)
                 error_message = message
-        providers_done.wait(0.25)
+        state.done.wait(0.25)
+
+    with state.lock:
+        available_providers = state.remaining
+        provider_names = list(state.names)
+        provider_results = list(state.results)
+        errors = get_errors()
 
     if not payload['silent']:
         p_dialog.close()
     del p_dialog
 
-    errors = get_errors()
     if error_dialog is not None:
         error_dialog.close()
     del error_dialog
@@ -231,19 +250,19 @@ def search(payload, method="general"):
 
     log.debug("all filtered_results of %d: %s" % (len(filtered_results), repr(filtered_results)))
 
-    log.info("Providers returned %d results in %s seconds" % (len(filtered_results), round(time.time() - request_time, 2)))
+    log.info("Providers returned %d results in %s seconds" % (len(filtered_results), round(time.time() - state.request_time, 2)))
 
     return filtered_results
 
 
-def got_results(provider, results):
+def got_results(provider, results, state):
     """ Results callback once a provider found all its results, or not
 
     Args:
         provider (str): The provider ID
         results (list): The list of results
+        state (_SearchState): The search that started this provider
     """
-    global available_providers
     definition = definitions[provider]
     definition = get_alias(definition, get_setting("%s_alias" % provider))
 
@@ -266,19 +285,21 @@ def got_results(provider, results):
         sorted_results = sorted_results[:max_results]
 
     log.info("[%s] >> %s returned %2d results in %.1f seconds%s" % (
-        provider, definition['name'].rjust(longest), len(results), round(time.time() - request_time, 2),
+        provider, definition['name'].rjust(longest), len(results), round(time.time() - state.request_time, 2),
         (", sending %d best ones" % max_results) if len(results) > max_results else ""))
 
-    with results_lock:
-        provider_results.extend(sorted_results)
-        available_providers -= 1
-        if definition['name'] in provider_names:
-            provider_names.remove(definition['name'])
-        if available_providers <= 0:
-            providers_done.set()
+    with state.lock:
+        if state.closed:
+            return
+        state.results.extend(sorted_results)
+        state.remaining -= 1
+        if definition['name'] in state.names:
+            state.names.remove(definition['name'])
+        if state.remaining <= 0:
+            state.done.set()
 
 
-def extract_torrents(provider, client):
+def extract_torrents(provider, client, *, search_deadline, provider_cache):
     """ Main torrent extraction generator for non-API based providers
 
     Args:
@@ -702,7 +723,7 @@ def extract_from_page(provider, content):
     return None
 
 
-def run_provider(provider, payload, method, start_time, timeout):
+def run_provider(provider, payload, method, start_time, timeout, state):
     """ Provider thread entrypoint
 
     Args:
@@ -711,6 +732,7 @@ def run_provider(provider, payload, method, start_time, timeout):
         method     (str): Type of search, can be ``general``, ``movie``, ``show``, ``season`` or ``anime``
         start_time (int): Time when search has been started
         timeout    (int): Time limit for searching
+        state (_SearchState): The search that started this provider
     """
     results = []
     try:
@@ -733,9 +755,13 @@ def run_provider(provider, payload, method, start_time, timeout):
             filterInstance.use_general(provider, payload)
 
         if 'is_api' in definitions[provider]:
-            results = process(provider=provider, generator=extract_from_api, filtering=filterInstance, has_special=payload['has_special'], skip_auth=payload['skip_auth'], start_time=start_time, timeout=timeout, is_silent=payload['silent'])
+            generator = extract_from_api
         else:
-            results = process(provider=provider, generator=extract_torrents, filtering=filterInstance, has_special=payload['has_special'], skip_auth=payload['skip_auth'], start_time=start_time, timeout=timeout, is_silent=payload['silent'])
+            generator = partial(extract_torrents, search_deadline=start_time + timeout, provider_cache=state.cache)
+        results = process(provider=provider, generator=generator, filtering=filterInstance,
+                          has_special=payload['has_special'], skip_auth=payload['skip_auth'],
+                          start_time=start_time, timeout=timeout, is_silent=payload['silent'],
+                          report_error=state.report_error)
 
         # Cleanup results from duplcates before limiting each provider's results.
         results = cleanup_results(results)
@@ -744,7 +770,7 @@ def run_provider(provider, payload, method, start_time, timeout):
         log.debug(traceback.format_exc())
     finally:
         # Always report back, otherwise search() waits for the full timeout
-        got_results(provider, results)
+        got_results(provider, results, state)
 
 def compiled(expression):
     """ Compiles parser expression once, eval() of a string compiles it again on every call """

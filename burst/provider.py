@@ -15,7 +15,7 @@ from .kodi import get_setting
 from .filtering import cleanup_results
 from .normalize import normalize_string
 from .providers.definitions import definitions, longest
-from .utils import ADDON_PATH, get_int, clean_size, get_alias, with_defaults, add_error, translation
+from .utils import ADDON_PATH, get_int, clean_size, get_alias, with_defaults, translation
 from urllib.parse import quote, unquote, urlparse
 import xbmc
 
@@ -74,7 +74,7 @@ def generate_payload(provider, generator, filtering, verify_name=True, verify_si
     return results
 
 
-def process(provider, generator, filtering, has_special, verify_name=True, verify_size=True, skip_auth=False, start_time=None, timeout=None, is_silent=False):
+def process(provider, generator, filtering, has_special, verify_name=True, verify_size=True, skip_auth=False, start_time=None, timeout=None, is_silent=False, *, report_error):
     """ Method for processing provider results using its generator and Filtering class instance
 
     Args:
@@ -84,6 +84,7 @@ def process(provider, generator, filtering, has_special, verify_name=True, verif
         has_special    (bool): Whether title contains special chars
         verify_name    (bool): Whether to double-check the results' names match the query or not
         verify_size    (bool): Whether to check the results' file sizes
+        report_error (callable): Collects a dialog message for the owning search
     """
     log.debug("[%s] execute_process for %s with %s" % (provider, provider, repr(generator)))
     definition = definitions[provider]
@@ -290,7 +291,8 @@ def process(provider, generator, filtering, has_special, verify_name=True, verif
                 elif not logged_in:
                     log.error("[%s] Login failed: %s", provider, client.status)
                     log.debug("[%s] Failed login content: %s", provider, repr(client.content))
-                    add_error(translation(32169).format(provider))
+                    if not is_silent:
+                        report_error(translation(32169).format(provider))
                     return filtering.results
 
                 if logged_in:
@@ -326,9 +328,9 @@ def process(provider, generator, filtering, has_special, verify_name=True, verif
         client.open(url_search, post_data=payload, get_data=data, headers=headers)
         if client.use_cookie_sync and 'login_failed' in definition and definition['login_failed'] and re.search(definition['login_failed'], client.content):
             client.status = 403
+            log.error("[%s] > Could not authorize provider using cookie sync", provider)
             if not is_silent:
-                log.error("[%s] > Could not authorize provider using cookie sync" % (provider))
-                add_error(translation(32168) % (definition['name']))
+                report_error(translation(32168) % (definition['name']))
 
         try:
             filtering.results.extend(
