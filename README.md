@@ -33,6 +33,10 @@ Requirements: Kodi 20 or newer and the [Jacktook](https://github.com/Sam-Max/plu
 
 Verify the install: open **Add-ons → Program add-ons**, open Jacktook Radar settings and confirm the provider list loads.
 
+### Switching from Jacktook Burst
+
+Uninstall Jacktook Burst and set up Jacktook Radar separately. If you update to the final Burst release, Kodi installs Radar as a dependency, but Radar uses its own profile and does not transfer Burst settings, providers, or overrides.
+
 ## How it works
 
 ```

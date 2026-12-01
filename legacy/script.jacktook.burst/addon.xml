@@ -7,8 +7,8 @@
     <extension point="xbmc.python.script" library="default.py" />
     <extension point="xbmc.addon.metadata">
         <summary lang="en">Jacktook Burst is now Jacktook Radar (script.jacktook.radar)</summary>
-        <description lang="en">This addon has moved to Jacktook Radar (script.jacktook.radar), which is installed automatically with this update. Your settings, providers and overrides are migrated automatically the first time Jacktook Radar runs. You can uninstall Jacktook Burst after Jacktook Radar has run once.</description>
-        <lifecyclestate type="deprecated" lang="en_GB">Jacktook Burst is now Jacktook Radar (script.jacktook.radar). Your settings are migrated automatically on Radar's first run; this addon can be uninstalled after Jacktook Radar has run once.</lifecyclestate>
+        <description lang="en">Kodi installs Jacktook Radar (script.jacktook.radar) as a dependency of this update. Uninstall Jacktook Burst and set up Jacktook Radar separately. Radar does not transfer Burst settings, providers, or overrides.</description>
+        <lifecyclestate type="deprecated" lang="en_GB">Jacktook Burst has moved to Jacktook Radar (script.jacktook.radar). Uninstall Jacktook Burst and set up Jacktook Radar separately. Configuration is not transferred.</lifecyclestate>
         <license>MIT</license>
         <source>https://github.com/Sam-Max/script.jacktook.burst</source>
         <assets>

@@ -9,8 +9,10 @@ What it does:
   an update to existing users.
 - It requires `script.jacktook.radar`, so updating installs Radar.
 - `<lifecyclestate type="deprecated">` makes Kodi show the addon as deprecated.
-- Radar copies the old settings from `addon_data/script.jacktook.burst/` on its
-  first run; this stub has no logic besides a notification in `default.py`.
+- The stub only displays a notification in `default.py`.
+
+Uninstall Jacktook Burst and set up Jacktook Radar separately. Installing Radar
+as a dependency does not transfer Burst settings, providers, or overrides.
 
 ## Packaging
 
