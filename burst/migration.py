@@ -14,6 +14,7 @@ import xbmc
 import xbmcaddon
 import xbmcvfs
 
+ADDON_ID = "script.jacktook.radar"
 OLD_PROFILE = "special://profile/addon_data/script.jacktook.burst/"
 NEW_PROFILE = "special://profile/addon_data/script.jacktook.radar/"
 MARKER = ".migrated_from_burst"
@@ -48,7 +49,10 @@ def _read_settings(path):
 def _copy_missing(src, dst):
     """Copy every file under src into dst (except the top-level settings.xml and
     marker), never overwriting an existing destination file."""
-    for dirpath, _dirs, files in os.walk(src):
+    def _raise(error):
+        raise error
+
+    for dirpath, _dirs, files in os.walk(src, onerror=_raise):
         rel = os.path.relpath(dirpath, src)
         target_dir = dst if rel == "." else os.path.join(dst, rel)
         if not os.path.isdir(target_dir):
@@ -67,7 +71,8 @@ def migrate_from_burst():
 
     Never raises: failures are logged and no marker is written so it retries."""
     try:
-        addon = xbmcaddon.Addon()
+        # Explicit id: through the public API this runs inside the caller's addon.
+        addon = xbmcaddon.Addon(ADDON_ID)
         new_profile = _translate(addon.getAddonInfo("profile") or NEW_PROFILE)
         marker = os.path.join(new_profile, MARKER)
         if os.path.exists(marker):
@@ -85,7 +90,7 @@ def migrate_from_burst():
                 if setting_id in existing:
                     continue
                 if setting_id == "overrides_path" and \
-                        value.rstrip("/") == OLD_PROFILE.rstrip("/"):
+                        value.rstrip("/") in (OLD_PROFILE.rstrip("/"), old_profile.rstrip("/")):
                     value = NEW_PROFILE
                 addon.setSetting(setting_id, value)
             migrated = True
