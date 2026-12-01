@@ -63,7 +63,11 @@ def _copy_missing(src, dst):
             target = os.path.join(target_dir, name)
             if os.path.exists(target):
                 continue
-            shutil.copy2(os.path.join(dirpath, name), target)
+            # Copy beside the target and rename atomically: an interrupted copy
+            # never leaves a truncated file under the final name.
+            partial = target + ".migrating"
+            shutil.copy2(os.path.join(dirpath, name), partial)
+            os.replace(partial, target)
 
 
 def migrate_from_burst():

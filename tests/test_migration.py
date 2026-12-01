@@ -205,6 +205,23 @@ class MigrationTest(unittest.TestCase):
         self.assertFalse(self.marker())
         self.assertTrue(any("disk full" in m for m in self.logs))
 
+    def test_interrupted_copy_is_completed_on_retry(self):
+        self.make_old_profile('<settings version="2"></settings>')
+        real_copy = shutil.copy2
+
+        def partial_copy(src, dst):
+            with open(dst, "w") as f:
+                f.write("{")  # truncated write, then the copy dies
+            raise OSError("killed mid-copy")
+
+        with mock.patch("shutil.copy2", side_effect=partial_copy):
+            self.assertFalse(self.migration.migrate_from_burst())
+        with mock.patch("shutil.copy2", side_effect=real_copy):
+            self.assertTrue(self.migration.migrate_from_burst())
+        self.assertEqual(self.read(self.new, "overrides.json"), '{"o": 2}')
+        self.assertEqual(self.read(self.new, "providers/custom.json"), '{"x": 1}')
+        self.assertTrue(self.marker())
+
 
 
 class EntryPointOrder(unittest.TestCase):
