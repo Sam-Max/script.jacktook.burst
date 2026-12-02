@@ -260,10 +260,12 @@ def _upstream_ref_available():
 class S5MergeCommit(unittest.TestCase):
     def test_upstream_is_merged_into_history(self):
         git = ["git", "-C", REPO]
-        merges = subprocess.check_output(git + ["rev-list", "--merges", "-n1", "HEAD"], text=True).split()
-        self.assertTrue(merges, "no merge commit in history")
-        self.assertEqual(subprocess.check_output(git + ["rev-parse", merges[0] + "^2"], text=True).strip(),
-                         subprocess.check_output(git + ["rev-parse", "elementum/master"], text=True).strip())
+        upstream = subprocess.check_output(git + ["rev-parse", "elementum/master"], text=True).strip()
+        # Later merges (e.g. main into a feature branch) may follow the upstream merge.
+        merged_parents = subprocess.check_output(
+            git + ["log", "--merges", "--format=%P", "HEAD"], text=True).split("\n")
+        self.assertIn(upstream, [p.split()[1] for p in merged_parents if len(p.split()) > 1],
+                      "elementum/master was not merged into history")
 
 
 class S6Verification(unittest.TestCase):

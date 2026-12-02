@@ -2,6 +2,8 @@ import sys
 from kodi_six import xbmcaddon
 from kodi_six.utils import py2_decode
 
+RADAR_ADDON_ID = "script.jacktook.radar"
+
 PY3 = sys.version_info[0] == 3
 
 if PY3:
@@ -9,8 +11,10 @@ if PY3:
 else:
     text_type = unicode
 
-ADDON = xbmcaddon.Addon()
-ADDON_ID = ADDON.getAddonInfo("id")
+# Explicit id: through the public API this code runs inside the caller's addon,
+# where Addon() without an id would be the caller and not Radar.
+ADDON = xbmcaddon.Addon(RADAR_ADDON_ID)
+ADDON_ID = RADAR_ADDON_ID
 ADDON_NAME = ADDON.getAddonInfo("name")
 ADDON_ICON = ADDON.getAddonInfo("icon")
 ADDON_VERSION = ADDON.getAddonInfo("version")

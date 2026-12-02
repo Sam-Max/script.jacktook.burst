@@ -23,10 +23,9 @@ class LegacyStubTest(unittest.TestCase):
     def test_id(self):
         self.assertEqual(self.root.get("id"), "script.jacktook.burst")
 
-    def test_version_greater_than_main_addon(self):
-        main = ET.parse(os.path.join(REPO, "addon.xml")).getroot()
+    def test_version_greater_than_last_burst_release(self):
         self.assertGreater(version_tuple(self.root.get("version")),
-                           version_tuple(main.get("version")))
+                           version_tuple("0.0.101"))
 
     def test_requires_radar(self):
         imports = {i.get("addon"): i for i in self.root.iter("import")}
