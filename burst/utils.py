@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 """
-Burst utilities
+Radar utilities
 """
 
 import os
@@ -142,10 +142,10 @@ def get_enabled_providers(method):
 
 
 def get_icon_path():
-    """ Utility method to Burst's icon path
+    """ Utility method to Radar's icon path
 
     Returns:
-        str: Path to Burst's icon
+        str: Path to Radar's icon
     """
     return os.path.join(ADDON_PATH, 'icon.png')
 

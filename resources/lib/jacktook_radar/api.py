@@ -88,7 +88,7 @@ def _load_engine(deadline=None):
         _engine_lock.release()
 
 
-# Payloads, shared with the Jacktook adapter (burst.py)
+# Payloads
 
 def _payload(**kwargs):
     payload = {"silent": False, "skip_auth": False}

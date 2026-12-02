@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 """
-Burst processing thread
+Radar processing thread
 """
 
 import re
@@ -189,7 +189,7 @@ def _search(payload, method, state, deadline):
         log.error("No providers enabled")
         return []
 
-    log.info("Burstin' with %s" % ", ".join([definitions[provider]['name'] for provider in providers]))
+    log.info("Searching with %s" % ", ".join([definitions[provider]['name'] for provider in providers]))
 
     if use_kodi_language:
         kodi_language = xbmc.getLanguage(xbmc.ISO_639_1)

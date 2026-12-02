@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 """
-Burst web client
+Radar web client
 """
 
 import re

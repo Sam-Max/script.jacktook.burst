@@ -18,7 +18,7 @@ LIB = os.path.join(REPO, "resources", "lib")
 SITE = os.path.join(REPO, "resources", "site-packages")
 RADAR_ID = "script.jacktook.radar"
 PREFIXES = ("xbmc", "xbmcaddon", "xbmcgui", "xbmcvfs", "kodi_six", "burst", "jacktook_radar",
-            "jacktook", "overrides", "antizapret")
+            "overrides", "antizapret")
 ENGINE = "jacktook_radar._engine"
 
 BASE = {"timeout": "5", "max_retries": "1", "max_results": "10", "sort_by": "3", "proxy_type": "5",
@@ -565,7 +565,7 @@ class EngineLoading(ApiTestCase):
             if name.split(".")[0] in ("burst", "jacktook_radar"):
                 del sys.modules[name]
 
-    def test_caller_owned_burst_does_not_shadow_radar(self):
+    def test_caller_owned_engine_package_does_not_shadow_radar(self):
         caller = _mod("burst", __path__=[])
         child = _mod("burst.utils", get_enabled_providers=mock.Mock(return_value=[]))
         caller.utils = child
@@ -672,59 +672,48 @@ class Packaging(unittest.TestCase):
         self.assertEqual(proc.stdout.strip(), "['YTS']")
 
 
-class JacktookAdapter(ApiTestCase):
-    """The repo-root burst.py adapter keeps its ProviderResult mapping."""
+class RadarEntryPoint(ApiTestCase):
+    """The repo-root entry point only clears cookies; Jacktook uses jacktook_radar.api."""
 
     def run_entry(self, *args):
         path = os.path.join(REPO, "burst.py")
-        spec = importlib.util.spec_from_file_location("burst_entry_api", path)
+        spec = importlib.util.spec_from_file_location("radar_entry_api", path)
         entry = importlib.util.module_from_spec(spec)
         with mock.patch.object(sys, "argv", [path, *args]):
             spec.loader.exec_module(entry)
         return entry
 
-    def test_clear_cookies_without_jacktook(self):
+    def test_no_legacy_jacktook_adapter(self):
+        code = Path(REPO, "burst.py").read_text(encoding="utf-8")
+        for legacy in ("import jacktook", "provider_base", "Provider", "register("):
+            self.assertNotIn(legacy, code)
+        root = ElementTree.parse(os.path.join(REPO, "addon.xml")).getroot()
+        self.assertNotIn("plugin.video.jacktook", [e.get("addon") for e in root.iter("import")])
+
+    def test_clear_cookies_dispatch(self):
+        imported = []
+
         def find_spec(name, path=None, target=None):
-            if name == "jacktook":
-                raise ModuleNotFoundError("No module named 'jacktook'", name=name)
+            if name == "jacktook" or name.startswith("jacktook."):
+                imported.append(name)
+                raise ModuleNotFoundError("No module named %r" % name, name=name)
 
         finder = types.SimpleNamespace(find_spec=find_spec)
-        with tempfile.TemporaryDirectory() as tmp, \
+        with mock.patch.object(sys, "path", [SITE, REPO, *sys.path]), \
+             tempfile.TemporaryDirectory() as tmp, \
              mock.patch.object(importlib.import_module("burst.client"), "PATH_TEMP", tmp), \
              mock.patch.dict(sys.modules), \
              mock.patch.object(sys, "meta_path", [finder, *sys.meta_path]):
             sys.modules.pop("jacktook", None)
-            sys.modules.pop("jacktook.provider_base", None)
             cookies = Path(tmp, "burst", "common_cookies.jar")
             cookies.parent.mkdir()
             cookies.write_text("old cookies", encoding="utf-8")
+            self.run_entry()
+            self.run_entry("unknown")
+            self.assertTrue(cookies.exists())
             self.run_entry("clear_cookies")
             self.assertFalse(cookies.exists())
-            self.run_entry()
-
-            _mod("jacktook", __path__=[])
-            with self.assertRaises(ModuleNotFoundError) as error:
-                self.run_entry()
-            self.assertEqual(error.exception.name, "jacktook.provider_base")
-
-    def test_provider_result_mapping(self):
-        register = mock.Mock()
-        with mock.patch.dict(sys.modules):
-            _mod("jacktook")
-            _mod("jacktook.provider_base",
-                 Provider=type("Provider", (), {"register": register}),
-                 ProviderResult=type("ProviderResult", (), {"__init__": lambda self, **kw: self.__dict__.update(kw)}))
-            entry = self.run_entry()
-        register.assert_called_once_with()
-        self.fake_process([raw(), raw(name="No.Size", size="", seeds=5, info_hash="1" * 40)])
-        results = entry.JacktookProvider().search_movie("tt1", "Movie", silent=True)
-        self.assertEqual([r.__dict__ for r in results], [
-            {"title": "Movie.2020.1080p.BluRay.x264", "indexer": "YTS",
-             "guid": "magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=x",
-             "quality": "", "seeders": 10, "peers": 3, "size": "1.5 GB"},
-            {"title": "No.Size", "indexer": "YTS", "guid": "magnet:?xt=urn:btih:%s&dn=x" % ("1" * 40),
-             "quality": "", "seeders": 5, "peers": 3, "size": 0}])
-
+        self.assertEqual(imported, [])
 
 if __name__ == "__main__":
     unittest.main()

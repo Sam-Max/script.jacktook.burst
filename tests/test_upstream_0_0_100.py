@@ -2,7 +2,7 @@
 """Regression tests for the upstream v0.0.100 integration (S1-S6).
 
 Run: python3 -m unittest discover -s tests -v
-Kodi/jacktook/elementum are stubbed; nothing here touches the network.
+Kodi/elementum are stubbed; nothing here touches the network.
 """
 import glob, importlib, importlib.util, json, os, py_compile, re, shutil, subprocess, sys, tempfile, types, unittest
 from xml.etree import ElementTree
@@ -61,9 +61,6 @@ def setUpModule():
     _mod("kodi_six.utils", py2_decode=py, py2_encode=py)
     for n in ("xbmc", "xbmcaddon", "xbmcgui", "xbmcvfs"):
         sys.modules[n] = sys.modules["kodi_six." + n]
-    _mod("jacktook")
-    _mod("jacktook.provider_base", Provider=type("Provider", (), {"register": lambda self: None}),
-         ProviderResult=type("ProviderResult", (), {"__init__": lambda self, **kw: self.__dict__.update(kw)}))
     for p in (SITE, REPO):
         if p not in sys.path: sys.path.insert(0, p)
     sys.meta_path.insert(0, _BlockElementum())
@@ -157,20 +154,6 @@ class S2ForkFixes(unittest.TestCase):
         self.assertIn('"provider": definition[\'name\'],', src("burst/provider.py"))
         self.assertNotIn("[COLOR %s]", src("burst/provider.py"))
 
-    def test_silent_flag_reaches_payload(self):
-        spec = importlib.util.spec_from_file_location("burst_entry_silent", os.path.join(REPO, "burst.py"))
-        entry = importlib.util.module_from_spec(spec); spec.loader.exec_module(entry)
-        self.assertFalse(entry.movie_payload("tt1", "T", "", 1999)["silent"])
-        self.assertTrue(entry.movie_payload("tt1", "T", "", 1999, silent=True)["silent"])
-        self.assertTrue(entry.episode_payload("tt1", "T", 1, 2, "", 1999, silent=True)["silent"])
-
-    def test_titles_are_normalized(self):
-        spec = importlib.util.spec_from_file_location("burst_entry", os.path.join(REPO, "burst.py"))
-        entry = importlib.util.module_from_spec(spec); spec.loader.exec_module(entry)
-        self.assertEqual(entry.movie_payload("tt1", "T", "", 1999)["titles"],
-                         {"source": "T", "original": "T"})
-        self.assertEqual(entry.episode_payload("tt1", "T", 1, 2, {"EN": "E"}, "")["titles"], {"en": "E"})
-
 
 class S3NoElementumProvider(unittest.TestCase):
     def test_no_elementum_provider_imports(self):
@@ -202,9 +185,9 @@ class S4Metadata(unittest.TestCase):
         self.assertRegex(root.get("version"), r"^\d+\.\d+\.\d+$")
         imports = {e.get("addon"): e.get("version") for e in root.iter() if e.tag == "import"}
         self.assertEqual(imports.get("xbmc.python"), "3.0.1")
-        for addon in ("plugin.video.jacktook", "script.module.kodi-six",
-                      "script.module.requests", "script.module.pycryptodome"):
+        for addon in ("script.module.kodi-six", "script.module.requests", "script.module.pycryptodome"):
             self.assertIn(addon, imports)
+        self.assertNotIn("plugin.video.jacktook", imports)
         self.assertNotIn("script.module.future", imports)
 
     def test_requirements_have_no_future(self):

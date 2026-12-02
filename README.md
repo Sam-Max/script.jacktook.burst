@@ -33,23 +33,19 @@ Requirements: Kodi 20 or newer. Install the [Jacktook](https://github.com/Sam-Ma
 
 Verify the install: open **Add-ons → Program add-ons**, open Jacktook Radar settings and confirm the provider list loads.
 
-### Switching from Jacktook Burst
-
-Uninstall Jacktook Burst and set up Jacktook Radar separately. If you update to the final Burst release, Kodi installs Radar as a dependency, but Radar uses its own profile and does not transfer Burst settings, providers, or overrides.
-
 ## How it works
 
 ```
-Jacktook ──payload──▶ Burst ──one thread per provider──▶ trackers
+Jacktook ──payload──▶ Radar ──one thread per provider──▶ trackers
                          │
                          ▼
-             filter → dedupe → sort → ProviderResult[]
+               filter → dedupe → sort → result dicts
 ```
 
 1. Jacktook sends a payload with the title, translated titles, year, IMDb id and, when applicable, season and episode.
-2. Burst keeps the providers enabled for that content type and starts one thread per provider, all bounded by a single timeout.
+2. Radar keeps the providers enabled for that content type and starts one thread per provider, all bounded by a single timeout.
 3. Each provider is scraped through its JSON definition (parser expressions over HTML) or queried through its JSON API.
-4. Results are filtered by resolution, video quality, size, keywords and language, deduplicated by info hash, sorted, capped per provider and returned as `ProviderResult(title, indexer, guid, seeders, peers, size)`.
+4. Results are filtered by resolution, video quality, size, keywords and language, deduplicated by info hash, sorted, capped per provider and returned as a list of [result dicts](#using-radar-from-another-addon).
 
 ## Configuration
 
@@ -184,7 +180,7 @@ Radar always uses its own settings (enabled providers, filters, proxy), never th
 ## Project layout
 
 ```
-burst.py                      Jacktook entry point: payload builders and provider registration
+burst.py                      Kodi script entry point: the Clear cookies maintenance action
 resources/lib/jacktook_radar/ Public search API for other addons (`from jacktook_radar import api`)
 burst/
   burst.py                    Search orchestration, provider threads, result collection

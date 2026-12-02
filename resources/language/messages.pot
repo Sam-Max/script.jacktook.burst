@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Jacktook Burst\n"
+"Project-Id-Version: Jacktook Radar\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2015-09-05 05:53-0400\n"
 "PO-Revision-Date: 2015-09-05 06:39-0400\n"
@@ -376,7 +376,7 @@ msgid "Use Tor domain alias"
 msgstr ""
 
 msgctxt "#32141"
-msgid "First set SOCKS both in Burst&Jacktook or proxy http via Jacktook"
+msgid "First set SOCKS both in Radar and Jacktook or proxy http via Jacktook"
 msgstr ""
 
 msgctxt "#32142"
