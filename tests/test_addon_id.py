@@ -7,8 +7,7 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD_ID = "script.jacktook.burst"
-REPO_URL = "github.com/Sam-Max/" + OLD_ID
-# The old id is intentional only in the tests. The GitHub repository keeps its name.
+# The old id is intentional only in the tests; the GitHub repository is now script.jacktook.radar.
 OLD_ID_ALLOWED = ("tests" + os.sep,)
 TEXT_EXT = (".py", ".xml", ".po", ".pot", ".json", ".md", ".txt", ".cfg", ".sh")
 SKIP_DIRS = ("__pycache__", "site-packages", "odd")
@@ -29,7 +28,7 @@ class AddonId(unittest.TestCase):
                 if not name.endswith(TEXT_EXT) or rel.startswith(OLD_ID_ALLOWED):
                     continue
                 for n, line in enumerate(src(rel).splitlines(), 1):
-                    if OLD_ID in line.replace(REPO_URL, ""):
+                    if OLD_ID in line:
                         leftovers.append("%s:%d" % (rel, n))
         self.assertEqual(leftovers, [])
 
