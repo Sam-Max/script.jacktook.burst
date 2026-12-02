@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """Kodi script entry point for Radar maintenance actions.
 
-Jacktook searches through ``jacktook_radar.api``; this script only handles
-``RunScript(script.jacktook.radar, clear_cookies)`` from the settings dialog.
+Jacktook searches through ``jacktook_radar.api``; this script handles
+``RunScript(script.jacktook.radar, clear_cookies)`` from the settings dialog and
+opens the settings when Radar is launched from Program add-ons.
 """
 
 import logging
@@ -25,9 +26,18 @@ def clear_cookies():
         logging.info("Successfully removed cookies file")
 
 
+def open_settings():
+    import xbmcaddon
+
+    xbmcaddon.Addon("script.jacktook.radar").openSettings()
+
+
 action = None
 if len(sys.argv) >= 2:
     action = sys.argv[1]
 
 if action and "clear_cookies" in action:
     clear_cookies()
+elif not action:
+    # Kodi runs the script without arguments when it is opened from Program add-ons.
+    open_settings()

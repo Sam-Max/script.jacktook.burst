@@ -27,7 +27,7 @@ Requirements: Kodi 20 or newer. Install the [Jacktook](https://github.com/Sam-Ma
 
 ### Install from ZIP
 
-1. Download `script.jacktook.radar-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.burst/releases).
+1. Download `script.jacktook.radar-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.radar/releases).
 2. In Kodi, open **Add-ons → Install from zip file** (enable *Unknown sources* first if Kodi asks).
 3. Select the downloaded ZIP.
 
@@ -180,7 +180,7 @@ Radar always uses its own settings (enabled providers, filters, proxy), never th
 ## Project layout
 
 ```
-radar.py                      Kodi script entry point: the Clear cookies maintenance action
+radar.py                      Kodi script entry point: opens the settings from Program add-ons; Clear cookies action
 resources/lib/jacktook_radar/ Public search API for other addons (`from jacktook_radar import api`)
 radar_engine/
   search.py                   Search orchestration, provider threads, result collection
