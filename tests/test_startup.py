@@ -30,6 +30,8 @@ def test_startup_leaves_legacy_profile_alone(tmp_path, monkeypatch, capsys):
             accesses.append(path)
         return str(tmp_path / path.removeprefix("special://profile/"))
 
+    opened = []
+
     class Addon:
         def __init__(self, id=None):
             if id == old.name:
@@ -40,6 +42,9 @@ def test_startup_leaves_legacy_profile_alone(tmp_path, monkeypatch, capsys):
 
         def setSetting(self, key, value):
             setting_writes.append((key, value))
+
+        def openSettings(self):
+            opened.append(True)
 
     def stub(name, **attrs):
         module = ModuleType(name)
@@ -57,5 +62,6 @@ def test_startup_leaves_legacy_profile_alone(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr() == ("", "")
     assert accesses == [], "startup looked up the legacy profile"
     assert setting_writes == []
+    assert opened == [True], "launching Radar without an action opens its settings"
     for profile, files in ((old, legacy_files), (radar, radar_files)):
         assert {file.name: file.read_text(encoding="utf-8") for file in profile.iterdir()} == files
