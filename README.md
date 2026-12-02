@@ -27,7 +27,7 @@ Requirements: Kodi 20 or newer. Install the [Jacktook](https://github.com/Sam-Ma
 
 ### Install from ZIP
 
-1. Download `script.jacktook.radar-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.burst/releases).
+1. Download `script.jacktook.radar-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.radar/releases).
 2. In Kodi, open **Add-ons → Install from zip file** (enable *Unknown sources* first if Kodi asks).
 3. Select the downloaded ZIP.
 

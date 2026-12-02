@@ -15,7 +15,7 @@
         <description lang="en">Jacktook Radar is a lean and fast multi-provider for Jacktook.</description>
         <disclaimer lang="en">The author does not host or distribute any of the content displayed by this addon. The author does not have any affiliation with the content providers.</disclaimer>
         <license>MIT, see included LICENSE file.</license>
-        <source>https://github.com/Sam-Max/script.jacktook.burst</source>
+        <source>https://github.com/Sam-Max/script.jacktook.radar</source>
         <forum>TODO</forum>
         <assets>
             <icon>icon.png</icon>
