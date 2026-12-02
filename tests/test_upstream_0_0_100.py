@@ -2,7 +2,7 @@
 """Regression tests for the upstream v0.0.100 integration (S1-S6).
 
 Run: python3 -m unittest discover -s tests -v
-Kodi/jacktook/elementum are stubbed; nothing here touches the network.
+Kodi/elementum are stubbed; nothing here touches the network.
 """
 import glob, importlib, importlib.util, json, os, py_compile, re, shutil, subprocess, sys, tempfile, types, unittest
 from xml.etree import ElementTree
@@ -61,9 +61,6 @@ def setUpModule():
     _mod("kodi_six.utils", py2_decode=py, py2_encode=py)
     for n in ("xbmc", "xbmcaddon", "xbmcgui", "xbmcvfs"):
         sys.modules[n] = sys.modules["kodi_six." + n]
-    _mod("jacktook")
-    _mod("jacktook.provider_base", Provider=type("Provider", (), {"register": lambda self: None}),
-         ProviderResult=type("ProviderResult", (), {"__init__": lambda self, **kw: self.__dict__.update(kw)}))
     for p in (SITE, REPO):
         if p not in sys.path: sys.path.insert(0, p)
     sys.meta_path.insert(0, _BlockElementum())
@@ -74,8 +71,8 @@ def src(rel):
 
 
 def py_files():
-    files = [os.path.join(REPO, "burst.py")]
-    for root, _d, names in os.walk(os.path.join(REPO, "burst")):
+    files = [os.path.join(REPO, "radar.py")]
+    for root, _d, names in os.walk(os.path.join(REPO, "radar_engine")):
         if "icons" not in root:
             files += [os.path.join(root, n) for n in names if n.endswith(".py")]
     return sorted(files)
@@ -98,14 +95,15 @@ def entries(text):
 
 class S1UpstreamContent(unittest.TestCase):
     def test_legacy_modules_removed(self):
-        for rel in ("burst/parser/HTMLParser.py", "burst/parser/markupbase.py", "burst/ordereddict.py",
-                    "burst/navigation.py", "navigation.py", "burst/compat.py"):
+        for rel in ("radar_engine/parser/HTMLParser.py", "radar_engine/parser/markupbase.py",
+                    "radar_engine/ordereddict.py", "radar_engine/navigation.py", "navigation.py",
+                    "radar_engine/compat.py"):
             self.assertFalse(os.path.exists(os.path.join(REPO, rel)), rel)
 
     def test_stdlib_htmlparser_only(self):
-        self.assertIn("from html.parser import HTMLParser", src("burst/parser/ehp.py"))
+        self.assertIn("from html.parser import HTMLParser", src("radar_engine/parser/ehp.py"))
         hits = [f for f in py_files() if "HTMLParser" in src(os.path.relpath(f, REPO))]
-        self.assertEqual(hits, [os.path.join(REPO, "burst/parser/ehp.py")])
+        self.assertEqual(hits, [os.path.join(REPO, "radar_engine/parser/ehp.py")])
 
     def test_no_imports_of_removed_modules(self):
         text = "".join(src(os.path.relpath(f, REPO)) for f in py_files())
@@ -113,7 +111,7 @@ class S1UpstreamContent(unittest.TestCase):
             self.assertNotRegex(text, r"(?m)^\s*(from|import)\s+.*\b%s\b" % name)
 
     def test_providers_json_counts(self):
-        data = json.loads(src("burst/providers/providers.json"))
+        data = json.loads(src("radar_engine/providers/providers.json"))
         self.assertEqual(len(data), 84)
         self.assertEqual(sum(1 for v in data.values() if v.get("enabled")), 61)
 
@@ -126,7 +124,7 @@ class S1UpstreamContent(unittest.TestCase):
 
 class S2ForkFixes(unittest.TestCase):
     def setUp(self):
-        self.p = json.loads(src("burst/providers/providers.json"))
+        self.p = json.loads(src("radar_engine/providers/providers.json"))
 
     def test_eztv_keywords_have_no_literal_quotes(self):
         for key in ("anime_keywords", "season_keywords", "tv_keywords"):
@@ -138,7 +136,7 @@ class S2ForkFixes(unittest.TestCase):
 
     def test_torrentio_movie_uses_singular_stream_path(self):
         # Torrentio's plural /stream/movies/ answers 200 with {"streams":[]} for every title.
-        import burst.filtering as filtering
+        import radar_engine.filtering as filtering
         f = filtering.Filtering()
         f.use_movie("torrentio", {"imdb_id": "tt0111161", "title": "The Shawshank Redemption",
                                   "titles": {"source": "The Shawshank Redemption",
@@ -154,22 +152,8 @@ class S2ForkFixes(unittest.TestCase):
         self.assertIn("Referer", self.p["bitsearch"]["headers"])
 
     def test_provider_field_has_no_color_tags(self):
-        self.assertIn('"provider": definition[\'name\'],', src("burst/provider.py"))
-        self.assertNotIn("[COLOR %s]", src("burst/provider.py"))
-
-    def test_silent_flag_reaches_payload(self):
-        spec = importlib.util.spec_from_file_location("burst_entry_silent", os.path.join(REPO, "burst.py"))
-        entry = importlib.util.module_from_spec(spec); spec.loader.exec_module(entry)
-        self.assertFalse(entry.movie_payload("tt1", "T", "", 1999)["silent"])
-        self.assertTrue(entry.movie_payload("tt1", "T", "", 1999, silent=True)["silent"])
-        self.assertTrue(entry.episode_payload("tt1", "T", 1, 2, "", 1999, silent=True)["silent"])
-
-    def test_titles_are_normalized(self):
-        spec = importlib.util.spec_from_file_location("burst_entry", os.path.join(REPO, "burst.py"))
-        entry = importlib.util.module_from_spec(spec); spec.loader.exec_module(entry)
-        self.assertEqual(entry.movie_payload("tt1", "T", "", 1999)["titles"],
-                         {"source": "T", "original": "T"})
-        self.assertEqual(entry.episode_payload("tt1", "T", 1, 2, {"EN": "E"}, "")["titles"], {"en": "E"})
+        self.assertIn('"provider": definition[\'name\'],', src("radar_engine/provider.py"))
+        self.assertNotIn("[COLOR %s]", src("radar_engine/provider.py"))
 
 
 class S3NoElementumProvider(unittest.TestCase):
@@ -202,9 +186,9 @@ class S4Metadata(unittest.TestCase):
         self.assertRegex(root.get("version"), r"^\d+\.\d+\.\d+$")
         imports = {e.get("addon"): e.get("version") for e in root.iter() if e.tag == "import"}
         self.assertEqual(imports.get("xbmc.python"), "3.0.1")
-        for addon in ("plugin.video.jacktook", "script.module.kodi-six",
-                      "script.module.requests", "script.module.pycryptodome"):
+        for addon in ("script.module.kodi-six", "script.module.requests", "script.module.pycryptodome"):
             self.assertIn(addon, imports)
+        self.assertNotIn("plugin.video.jacktook", imports)
         self.assertNotIn("script.module.future", imports)
 
     def test_requirements_have_no_future(self):
@@ -280,10 +264,10 @@ class S6Verification(unittest.TestCase):
 
     def test_generate_settings_is_a_fixed_point(self):
         with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, "resources")); os.makedirs(os.path.join(tmp, "burst", "providers"))
+            os.makedirs(os.path.join(tmp, "resources")); os.makedirs(os.path.join(tmp, "radar_engine", "providers"))
             shutil.copyfile(os.path.join(REPO, "resources", "settings.xml"), os.path.join(tmp, "resources", "settings.xml"))
-            shutil.copyfile(os.path.join(REPO, "burst", "providers", "providers.json"),
-                            os.path.join(tmp, "burst", "providers", "providers.json"))
+            shutil.copyfile(os.path.join(REPO, "radar_engine", "providers", "providers.json"),
+                            os.path.join(tmp, "radar_engine", "providers", "providers.json"))
             with open(os.path.join(REPO, "resources", "settings.xml"), "rb") as fh: expected = fh.read()
             subprocess.run([sys.executable, os.path.join(REPO, "scripts", "generate_settings.py")],
                            cwd=tmp, check=True, capture_output=True)
@@ -291,9 +275,10 @@ class S6Verification(unittest.TestCase):
                 self.assertEqual(fh.read(), expected)
 
     def test_smoke_definitions_and_queries(self):
-        import burst.burst as burst, burst.filtering as filtering, burst.providers.definitions as definitions
+        import radar_engine.search as search, radar_engine.filtering as filtering
+        import radar_engine.providers.definitions as definitions
         self.assertEqual(len(definitions.definitions), 84)
-        self.assertEqual(burst.append_headers("magnet:x", {"a": "b"}), "magnet:x|a=b")
+        self.assertEqual(search.append_headers("magnet:x", {"a": "b"}), "magnet:x|a=b")
         f = filtering.Filtering()
         f.use_episode("eztv", {"imdb_id": "tt0944947", "title": "Game of Thrones",
                                "titles": {"source": "Game of Thrones", "original": "Game of Thrones"},

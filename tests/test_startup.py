@@ -5,10 +5,10 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-ENTRY = Path(__file__).resolve().parents[1] / "burst.py"
+ENTRY = Path(__file__).resolve().parents[1] / "radar.py"
 
 
-def test_startup_leaves_burst_profile_alone(tmp_path, monkeypatch, capsys):
+def test_startup_leaves_legacy_profile_alone(tmp_path, monkeypatch, capsys):
     profiles = tmp_path / "addon_data"
     old = profiles / "script.jacktook.burst"
     radar = profiles / "script.jacktook.radar"
@@ -23,7 +23,7 @@ def test_startup_leaves_burst_profile_alone(tmp_path, monkeypatch, capsys):
         for name, content in files.items():
             (profile / name).write_text(content, encoding="utf-8")
 
-    accesses, setting_writes, registrations = [], [], []
+    accesses, setting_writes = [], []
 
     def translate(path):
         if old.name in path:
@@ -41,10 +41,6 @@ def test_startup_leaves_burst_profile_alone(tmp_path, monkeypatch, capsys):
         def setSetting(self, key, value):
             setting_writes.append((key, value))
 
-    class Provider:
-        def register(self):
-            registrations.append(type(self).__name__)
-
     def stub(name, **attrs):
         module = ModuleType(name)
         vars(module).update(attrs)
@@ -53,16 +49,13 @@ def test_startup_leaves_burst_profile_alone(tmp_path, monkeypatch, capsys):
     stub("xbmc", log=lambda *args: None, translatePath=translate)
     stub("xbmcaddon", Addon=Addon)
     stub("xbmcvfs", translatePath=translate)
-    stub("jacktook", __path__=[])
-    stub("jacktook.provider_base", Provider=Provider, ProviderResult=object)
     monkeypatch.syspath_prepend(str(ENTRY.parent))
     monkeypatch.setattr(sys, "argv", [str(ENTRY)])
 
     runpy.run_path(str(ENTRY), run_name="__main__")
 
-    assert registrations == ["JacktookProvider"]
     assert capsys.readouterr() == ("", "")
-    assert accesses == [], "startup looked up the legacy Burst profile"
+    assert accesses == [], "startup looked up the legacy profile"
     assert setting_writes == []
     for profile, files in ((old, legacy_files), (radar, radar_files)):
         assert {file.name: file.read_text(encoding="utf-8") for file in profile.iterdir()} == files

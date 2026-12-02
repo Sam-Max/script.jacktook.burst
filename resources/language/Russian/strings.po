@@ -375,8 +375,8 @@ msgid "Use Tor domain alias"
 msgstr "Использовать домены в Tor"
 
 msgctxt "#32141"
-msgid "First set SOCKS both in Burst&Jacktook or proxy http via Jacktook"
-msgstr "Сперва вкл. SOCKS в Burst&Jacktook или [CR]вкл. прокси через Jacktook"
+msgid "First set SOCKS both in Radar and Jacktook or proxy http via Jacktook"
+msgstr "Сперва вкл. SOCKS в Radar и Jacktook или [CR]вкл. прокси через Jacktook"
 
 msgctxt "#32142"
 msgid "Arabic"

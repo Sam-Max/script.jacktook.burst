@@ -186,5 +186,5 @@ def get_languages(langs):
 
 
 cleanup_settings(os.path.join('resources', 'settings.xml'))
-load_providers(os.path.join('burst', 'providers', 'providers.json'))
+load_providers(os.path.join('radar_engine', 'providers', 'providers.json'))
 store_providers(os.path.join('resources', 'settings.xml'))

@@ -2,12 +2,11 @@
 <addon id="script.jacktook.radar" name="Jacktook [COLOR FF22D3EE]Radar[/COLOR]" version="0.1.0" provider-name="Sam-Max">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
-        <import addon="plugin.video.jacktook" optional="true"/>
         <import addon="script.module.kodi-six" />
         <import addon="script.module.requests" />
         <import addon="script.module.pycryptodome" optional="true" />
     </requires>
-    <extension point="xbmc.python.script" library="burst.py">
+    <extension point="xbmc.python.script" library="radar.py">
         <provides>executable</provides>
     </extension>
     <extension point="xbmc.python.module" library="resources/lib" />

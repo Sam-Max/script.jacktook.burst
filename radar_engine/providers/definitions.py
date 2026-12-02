@@ -127,7 +127,7 @@ def translatePath(*args, **kwargs):
 
 
 # Load providers
-load_providers(os.path.join(ADDON_PATH, 'burst', 'providers', 'providers.json'))
+load_providers(os.path.join(ADDON_PATH, 'radar_engine', 'providers', 'providers.json'))
 
 # Load user's custom providers
 custom_providers = os.path.join(translatePath(ADDON_PROFILE), "providers")

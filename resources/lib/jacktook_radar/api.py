@@ -60,7 +60,7 @@ _ENGINE_PACKAGE = __package__ + "._engine"
 
 
 def _load_engine(deadline=None):
-    """Load Radar's engine without using the caller's top-level burst package."""
+    """Load Radar's engine without using a caller's top-level ``radar_engine`` or ``burst`` package."""
     global _engine
     if deadline is None:
         _engine_lock.acquire()
@@ -71,7 +71,7 @@ def _load_engine(deadline=None):
             raise _Expired
         if _engine is None:
             if _ENGINE_PACKAGE not in sys.modules:
-                path = os.path.join(_ADDON_ROOT, "burst", "__init__.py")
+                path = os.path.join(_ADDON_ROOT, "radar_engine", "__init__.py")
                 spec = importlib.util.spec_from_file_location(_ENGINE_PACKAGE, path)
                 package = importlib.util.module_from_spec(spec)
                 sys.modules[_ENGINE_PACKAGE] = package
@@ -81,14 +81,14 @@ def _load_engine(deadline=None):
                     del sys.modules[_ENGINE_PACKAGE]
                     raise
 
-            from ._engine import burst as engine
+            from ._engine import search as engine
             _engine = engine
         return _engine
     finally:
         _engine_lock.release()
 
 
-# Payloads, shared with the Jacktook adapter (burst.py)
+# Payloads
 
 def _payload(**kwargs):
     payload = {"silent": False, "skip_auth": False}
@@ -104,7 +104,7 @@ def _titles(title, titles):
 
 
 def _year(year):
-    """Public API year: optional, burst formats a missing one as an empty string."""
+    """Public API year: optional, the engine formats a missing one as an empty string."""
     return "" if year is None else year
 
 
@@ -131,9 +131,9 @@ def _episode_payload(imdb_id, title, season, episode, titles, year, silent=False
 
 
 def _raw_search(payload, method):
-    """Run one search through the engine and return burst's own result dicts.
+    """Run one search through the engine and return the engine's own result dicts.
 
-    Searches in one process run one at a time (``burst.burst.search`` holds a lock).
+    Searches in one process run one at a time (``radar_engine.search.search`` holds a lock).
     """
     return _load_engine(payload.get('_deadline')).search(payload, method)
 
