@@ -8,7 +8,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "resources", "site-packages")
 )
 
-from burst.burst import search
+from burst.burst import search  # noqa: E402
 from jacktook.provider_base import Provider, ProviderResult
 from burst.client import Client
 

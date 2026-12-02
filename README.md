@@ -27,11 +27,15 @@ Requirements: Kodi 20 or newer and the [Jacktook](https://github.com/Sam-Max/plu
 
 ### Install from ZIP
 
-1. Download `script.jacktook.burst-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.burst/releases).
+1. Download `script.jacktook.radar-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.burst/releases).
 2. In Kodi, open **Add-ons → Install from zip file** (enable *Unknown sources* first if Kodi asks).
 3. Select the downloaded ZIP.
 
 Verify the install: open **Add-ons → Program add-ons**, open Jacktook Radar settings and confirm the provider list loads.
+
+### Switching from Jacktook Burst
+
+Uninstall Jacktook Burst and set up Jacktook Radar separately. If you update to the final Burst release, Kodi installs Radar as a dependency, but Radar uses its own profile and does not transfer Burst settings, providers, or overrides.
 
 ## How it works
 
@@ -98,9 +102,9 @@ Definitions are data, not code. Three ways to change them:
 
 | Location | Effect |
 |---|---|
-| `addon_data/script.jacktook.burst/providers/*.json` | Adds new providers and force-enables them |
-| `addon_data/script.jacktook.burst/overrides.json` (or the folder set in **General → Overrides folder**) | Deep-merges changes into built-in definitions |
-| `addon_data/script.jacktook.burst/overrides.py` | Python overrides exposing an `overrides` dict |
+| `addon_data/script.jacktook.radar/providers/*.json` | Adds new providers and force-enables them |
+| `addon_data/script.jacktook.radar/overrides.json` (or the folder set in **General → Overrides folder**) | Deep-merges changes into built-in definitions |
+| `addon_data/script.jacktook.radar/overrides.py` | Python overrides exposing an `overrides` dict |
 
 A definition has these essential fields:
 
