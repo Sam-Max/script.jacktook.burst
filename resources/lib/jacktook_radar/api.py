@@ -17,9 +17,11 @@ Radar always reads its own settings, never the calling addon's.
 
 import importlib.util
 import logging
+import math
 import os
 import sys
 import threading
+from time import monotonic
 
 API_VERSION = "1"
 
@@ -50,13 +52,23 @@ _add_paths()
 
 _engine = None
 _engine_lock = threading.Lock()
+
+
+class _Expired(Exception):
+    """The caller's deadline passed before Radar could start the search."""
 _ENGINE_PACKAGE = __package__ + "._engine"
 
 
-def _load_engine():
+def _load_engine(deadline=None):
     """Load Radar's engine without using the caller's top-level burst package."""
     global _engine
-    with _engine_lock:
+    if deadline is None:
+        _engine_lock.acquire()
+    elif not _engine_lock.acquire(timeout=min(threading.TIMEOUT_MAX, max(0, deadline - monotonic()))):
+        raise _Expired
+    try:
+        if deadline is not None and monotonic() >= deadline:
+            raise _Expired
         if _engine is None:
             if _ENGINE_PACKAGE not in sys.modules:
                 path = os.path.join(_ADDON_ROOT, "burst", "__init__.py")
@@ -71,7 +83,9 @@ def _load_engine():
 
             from ._engine import burst as engine
             _engine = engine
-    return _engine
+        return _engine
+    finally:
+        _engine_lock.release()
 
 
 # Payloads, shared with the Jacktook adapter (burst.py)
@@ -121,7 +135,7 @@ def _raw_search(payload, method):
 
     Searches in one process run one at a time (``burst.burst.search`` holds a lock).
     """
-    return _load_engine().search(payload, method)
+    return _load_engine(payload.get('_deadline')).search(payload, method)
 
 
 # Results
@@ -169,36 +183,41 @@ def _to_results(items):
     return results
 
 
-def _search(payload, method):
+def _search(payload, method, deadline=None):
     try:
+        if deadline is not None:
+            if not math.isfinite(deadline) or deadline <= monotonic():
+                return []
+            payload['_deadline'] = deadline
         return _to_results(_raw_search(payload, method))
     except Exception as e:
-        log.error("Radar %s search failed: %r", method, e, exc_info=True)
+        if deadline is None or not isinstance(e, _Expired):
+            log.error("Radar %s search failed: %r", method, e, exc_info=True)
         return []
 
 
 # Public API
 
-def search(query, silent=False):
+def search(query, silent=False, *, deadline=None):
     """Free-text search on the providers enabled for all content."""
-    return _search(_general_payload(query, silent), "general")
+    return _search(_general_payload(query, silent), "general", deadline)
 
 
-def search_movie(imdb_id, title, year=None, titles=None, silent=False):
+def search_movie(imdb_id, title, year=None, titles=None, silent=False, *, deadline=None):
     """Movie search. ``titles`` maps language codes to translated titles."""
-    return _search(_movie_payload(imdb_id, title, titles, _year(year), silent), "movie")
+    return _search(_movie_payload(imdb_id, title, titles, _year(year), silent), "movie", deadline)
 
 
-def search_season(imdb_id, title, season, year=None, titles=None, silent=False):
+def search_season(imdb_id, title, season, year=None, titles=None, silent=False, *, deadline=None):
     """Whole-season search of a show."""
-    return _search(_season_payload(imdb_id, title, season, titles, _year(year), silent), "season")
+    return _search(_season_payload(imdb_id, title, season, titles, _year(year), silent), "season", deadline)
 
 
 def search_episode(imdb_id, title, season, episode, year=None, titles=None,
-                   anime=False, silent=False):
+                   anime=False, silent=False, *, deadline=None):
     """Episode search; ``anime=True`` uses the providers' anime queries."""
     return _search(_episode_payload(imdb_id, title, season, episode, titles, _year(year), silent, anime),
-                   "episode")
+                   "episode", deadline)
 
 
 def enabled_providers(kind="movie"):

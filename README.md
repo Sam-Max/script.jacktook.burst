@@ -151,15 +151,17 @@ api.enabled_providers(kind="movie")                # -> ["YTS", "Knaben", ...]
 Signatures:
 
 ```python
-api.search(query, silent=False)
-api.search_movie(imdb_id, title, year=None, titles=None, silent=False)
-api.search_season(imdb_id, title, season, year=None, titles=None, silent=False)
+api.search(query, silent=False, *, deadline=None)
+api.search_movie(imdb_id, title, year=None, titles=None, silent=False, *, deadline=None)
+api.search_season(imdb_id, title, season, year=None, titles=None, silent=False, *, deadline=None)
 api.search_episode(imdb_id, title, season, episode, year=None, titles=None,
-                   anime=False, silent=False)
+                   anime=False, silent=False, *, deadline=None)
 api.enabled_providers(kind="movie")   # kind: general, movie, season, episode or anime
 ```
 
 `titles` maps language codes to translated titles (keys are lower-cased); it defaults to `{"source": title, "original": title}`.
+
+Pass `deadline=time.monotonic() + 30` to share a 30-second search budget with Radar. `deadline` is an absolute monotonic timestamp, not a duration or wall-clock time. Radar bounds its lock and provider waits, closes its progress dialogs before returning, and returns the results collected before expiry. It does not kill in-flight tracker requests; their late replies cannot update the expired search. Omit `deadline` to use the usual Radar timeouts.
 
 Each search returns a list of dicts:
 

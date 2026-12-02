@@ -9,6 +9,7 @@ different settings, so every test also proves Radar reads its own settings.
 import copy, importlib, importlib.util, os, shutil, socket, subprocess, sys, tempfile, textwrap
 import threading, types, unittest
 from pathlib import Path
+from time import monotonic
 from unittest import mock
 from xml.etree import ElementTree
 
@@ -216,6 +217,23 @@ class PayloadMapping(ApiTestCase):
         self.assertEqual({c.args[2] for c in run.call_args_list}, {"anime"})
 
 
+    def test_deadline_is_forwarded_by_all_search_methods(self):
+        calls = self.spy_search()
+        search = api()
+        deadline = monotonic() + 10
+        for method, args, expected in (
+            (search.search, ('Title',), 'general'),
+            (search.search_movie, ('tt1', 'Title'), 'movie'),
+            (search.search_season, ('tt1', 'Title', 1), 'season'),
+            (search.search_episode, ('tt1', 'Title', 1, 2), 'episode'),
+        ):
+            with self.subTest(method=expected):
+                self.assertEqual(method(*args, deadline=deadline), [])
+                self.assertEqual(calls[-1][1], expected)
+                self.assertEqual(calls[-1][0]['_deadline'], deadline)
+        self.assertEqual(len(calls), 4)
+
+
 class ResultMapping(ApiTestCase):
     KEYS = {"name", "uri", "info_hash", "size", "size_label", "seeds", "peers", "provider",
             "language", "resolution"}
@@ -323,6 +341,132 @@ class Behaviour(ApiTestCase):
         self.assertIn(RADAR_ID, Addon.ids)
         for name in (ENGINE + ".kodi", ENGINE + ".utils", ENGINE + ".providers.definitions", "antizapret"):
             self.assertTrue(sys.modules[name].ADDON.radar, name)
+
+    def test_deadline_closes_progress_and_releases_lock_while_provider_is_still_running(self):
+        started, release, finished = (threading.Event() for _ in range(3))
+
+        def process(filtering, **kwargs):
+            if filtering.info['title'] == 'Slow':
+                started.set()
+                try:
+                    release.wait(3)
+                    return [raw(name='Stale.1080p', info_hash='1' * 40)]
+                finally:
+                    finished.set()
+            return [raw(name='Current.1080p', info_hash='2' * 40)]
+
+        radar = engine()
+        with mock.patch.object(radar, 'process', process), mock.patch.object(
+            DialogProgressBG, 'close', autospec=True
+        ) as close:
+            try:
+                self.assertEqual(api().search_movie('tt1', 'Slow', deadline=monotonic() + 0.3), [])
+                self.assertTrue(started.is_set())
+                self.assertFalse(finished.is_set())
+                self.assertEqual(len(DialogProgressBG.created), 1)
+                close.assert_called_once()
+                second = api().search_movie('tt1', 'Current', silent=True, deadline=monotonic() + 1)
+                self.assertEqual([row['name'] for row in second], ['Current.1080p'])
+                self.assertFalse(finished.is_set())
+                close.assert_called_once()
+            finally:
+                release.set()
+                if started.is_set():
+                    self.assertTrue(finished.wait(1))
+
+    def test_deadline_keeps_on_time_results_and_drops_late_publication(self):
+        radar, release, done = engine(), threading.Event(), threading.Event()
+
+        def process(provider, filtering, report_error, **kwargs):
+            if filtering.info['title'] == 'First' and provider == 'knaben':
+                release.wait(3)
+                report_error('late error')
+                done.set()
+                return [raw(name='Stale.1080p', info_hash='1' * 40)]
+            if filtering.info['title'] == 'Second':
+                release.set()
+                self.assertTrue(done.wait(2))
+            return [raw(name=filtering.info['title'] + '.1080p', info_hash='2' * 40)]
+
+        with mock.patch.object(radar, 'process', process), \
+             mock.patch.object(radar, 'get_enabled_providers', lambda method: ['yts', 'knaben']):
+            try:
+                first = api().search_movie('tt1', 'First', silent=True, deadline=monotonic() + 0.4)
+                self.assertEqual([row['name'] for row in first], ['First.1080p'])
+                self.assertFalse(radar.search_lock.locked())
+                second = api().search_movie('tt1', 'Second', silent=True, deadline=monotonic() + 2)
+                self.assertEqual([row['name'] for row in second], ['Second.1080p'])
+                self.assertNotIn('late error', radar.get_errors())
+            finally:
+                release.set()
+
+    def test_http_timeout_during_cookie_sync_is_not_mistaken_for_the_deadline(self):
+        radar = engine()
+        self.fake_process([raw(name='Kept.Movie.2020.1080p')])
+
+        def get(*args, **kwargs):
+            raise TimeoutError('read timed out')
+
+        with mock.patch.multiple(radar, cookie_sync_enabled=True, cookie_sync_token='synthetic',
+                                 cookie_sync_gist_id='', hasCrypto=True), \
+             mock.patch.object(radar.requests, 'get', get), \
+             mock.patch.object(radar, 'set_setting_if_changed') as write:
+            results = api().search_movie('tt1', 'Movie', silent=True, deadline=monotonic() + 2)
+        self.assertEqual([row['name'] for row in results], ['Kept.Movie.2020.1080p'])
+        write.assert_not_called()
+
+    def test_deadline_bounds_waiting_for_the_engine_lock(self):
+        radar = engine()
+        result = []
+        failures = []
+
+        def search():
+            try:
+                result.append(api().search_movie('tt1', 'Queued', deadline=monotonic() + 0.1))
+            except Exception as error:
+                failures.append(type(error).__name__)
+
+        worker = threading.Thread(target=search)
+        try:
+            with radar.search_lock:
+                worker.start()
+                worker.join(1)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual((result, failures, DialogProgressBG.created), ([[]], [], []))
+        finally:
+            worker.join(2)
+
+    def test_deadline_closes_cookie_dialog_without_waiting_for_network(self):
+        radar = engine()
+        started, release, finished = (threading.Event() for _ in range(3))
+
+        def get(*args, **kwargs):
+            started.set()
+            try:
+                release.wait(3)
+                return types.SimpleNamespace(text='[]')
+            finally:
+                finished.set()
+
+        with mock.patch.multiple(radar, cookie_sync_enabled=True, cookie_sync_token='synthetic',
+                                 cookie_sync_gist_id='', hasCrypto=True), \
+             mock.patch.object(radar.requests, 'get', get), \
+             mock.patch.object(radar, 'set_setting_if_changed') as write, \
+             mock.patch.object(DialogProgressBG, 'close', autospec=True) as close:
+            try:
+                self.assertEqual(api().search_movie('tt1', 'Slow', deadline=monotonic() + 0.3), [])
+                self.assertTrue(started.is_set())
+                self.assertFalse(finished.is_set())
+                self.assertEqual(len(DialogProgressBG.created), 1)
+                close.assert_called_once()
+                write.assert_not_called()
+                self.assertTrue(radar.search_lock.acquire(blocking=False))
+                radar.search_lock.release()
+            finally:
+                release.set()
+                if started.is_set():
+                    self.assertTrue(finished.wait(1))
+            write.assert_not_called()
 
     def test_lock_serializes_concurrent_searches(self):
         guard = threading.Lock()

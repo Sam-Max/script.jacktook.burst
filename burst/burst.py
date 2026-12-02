@@ -11,8 +11,10 @@ import time
 import requests
 import traceback
 from binascii import unhexlify
+from concurrent.futures import Future, wait as wait_futures
 from functools import partial
-from threading import BoundedSemaphore, Event, Lock, Thread
+from threading import BoundedSemaphore, Event, Lock, Thread, TIMEOUT_MAX
+from time import monotonic
 from .kodi import get_setting, set_setting
 from queue import Queue
 from urllib.parse import urlparse, unquote
@@ -68,18 +70,22 @@ cookie_sync_content = None
 special_chars = "()\"':.[]<>/\\?"
 
 class _SearchState:
-    def __init__(self):
+    def __init__(self, deadline):
         self.request_time = time.time()
+        self.deadline = deadline
         self.lock = Lock()
         self.done = Event()
         self.closed = False
         self.results = []
         self.cache = {}
 
+    def accepts_results(self):
+        return not self.closed and (self.deadline is None or monotonic() < self.deadline)
+
     def report_error(self, message):
         # Reuse the dialog error collector, but never let expired workers write to it.
         with self.lock:
-            if not self.closed:
+            if self.accepts_results():
                 add_error(message)
 
 
@@ -93,17 +99,26 @@ def search(payload, method="general"):
     Returns:
         list: All filtered results in the format Jacktook expects
     """
-    with search_lock:
-        state = _SearchState()
+    deadline = payload.get('_deadline') if isinstance(payload, dict) else None
+    if deadline is None:
+        search_lock.acquire()
+    elif not search_lock.acquire(timeout=min(TIMEOUT_MAX, max(0, deadline - monotonic()))):
+        return []
+    try:
+        if deadline is not None and monotonic() >= deadline:
+            return []
+        state = _SearchState(deadline)
         clear_errors()
         try:
-            return _search(payload, method, state)
+            return _search(payload, method, state, deadline)
         finally:
             with state.lock:
                 state.closed = True
+    finally:
+        search_lock.release()
 
 
-def _search(payload, method, state):
+def _search(payload, method, state, deadline):
     """ Search implementation, see search()
 
     Args:
@@ -158,7 +173,14 @@ def _search(payload, method, state):
     if 'skip_auth' not in payload:
         payload['skip_auth'] = False
 
-    cookie_sync(payload['silent'])
+    if deadline is None:
+        cookie_sync(payload['silent'])
+    else:
+        try:
+            cookie_sync(payload['silent'], deadline=deadline)
+            _require_time(deadline)
+        except SearchExpired:
+            return []
     providers = get_enabled_providers(method)
 
     if len(providers) == 0:
@@ -178,70 +200,83 @@ def _search(payload, method, state):
         elif payload['titles'] and kodi_language not in payload['titles']:
             log.info("No '%s' translation available..." % kodi_language)
 
-    p_dialog = xbmcgui.DialogProgressBG()
-    # Separate progress handle, Kodi rotates it with the search progress so errors show up while searching
-    error_dialog = None
-    error_message = None
-    if not payload['silent']:
-        p_dialog.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32061))
-
     if 'titles' in payload:
         log.debug("Translated titles from Jacktook: %s" % (repr(payload['titles'])))
 
-    providers_time = time.time()
+    provider_timeout = timeout
+    if deadline is not None:
+        provider_timeout = min(timeout, deadline - monotonic())
+        if provider_timeout <= 0:
+            return []
 
-    # Count all providers before starting any, so an early finished one can't bring the counter to zero
-    total = len(providers)
-    state.remaining = total
-    state.names = [definitions[provider]['name'] for provider in providers]
-    for provider in providers:
-        task = Thread(target=run_provider, args=(provider, payload, method, providers_time, timeout, state))
-        task.start()
-
-    # Exit if all providers have returned results or the timeout is reached.
-    while time.time() - providers_time < timeout:
-        with state.lock:
-            available_providers = state.remaining
-        if not available_providers:
-            break
-        timer = time.time() - providers_time
-        log.debug("Timer: %ds / %ds" % (timer, timeout))
-        message = translation(32062) % available_providers if available_providers > 1 else translation(32063)
+    p_dialog = None
+    error_dialog = None
+    error_message = None
+    try:
         if not payload['silent']:
-            p_dialog.update(int((total - available_providers) / total * 100), message=message)
-            errors = get_errors()
-            if errors:
-                message = ' | '.join(errors)
-                if error_dialog is None:
-                    error_dialog = xbmcgui.DialogProgressBG()
-                    error_dialog.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR] errors', message)
-                elif message != error_message:
-                    error_dialog.update(-1, message=message)
-                error_message = message
-        state.done.wait(0.25)
+            progress = xbmcgui.DialogProgressBG()
+            progress.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32061))
+            p_dialog = progress
 
-    with state.lock:
-        available_providers = state.remaining
-        provider_names = list(state.names)
-        provider_results = list(state.results)
-        errors = get_errors()
+        providers_time = time.time()
+        # Count all providers before starting any so an early reply can't end the wait.
+        total = len(providers)
+        state.remaining = total
+        state.names = [definitions[provider]['name'] for provider in providers]
+        for provider in providers:
+            if deadline is not None and monotonic() >= deadline:
+                break
+            task = Thread(target=run_provider, args=(provider, payload, method, providers_time, provider_timeout, state))
+            task.start()
 
-    if not payload['silent']:
-        p_dialog.close()
-    del p_dialog
+        while time.time() - providers_time < provider_timeout:
+            if deadline is not None and monotonic() >= deadline:
+                break
+            with state.lock:
+                available_providers = state.remaining
+            if not available_providers:
+                break
+            timer = time.time() - providers_time
+            log.debug("Timer: %ds / %ds" % (timer, provider_timeout))
+            message = translation(32062) % available_providers if available_providers > 1 else translation(32063)
+            if p_dialog is not None:
+                p_dialog.update(int((total - available_providers) / total * 100), message=message)
+                errors = get_errors()
+                if errors:
+                    message = ' | '.join(errors)
+                    if error_dialog is None:
+                        progress = xbmcgui.DialogProgressBG()
+                        progress.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR] errors', message)
+                        error_dialog = progress
+                    elif message != error_message:
+                        error_dialog.update(-1, message=message)
+                    error_message = message
+            wait = 0.25 if deadline is None else min(0.25, max(0, deadline - monotonic()))
+            state.done.wait(wait)
 
-    if error_dialog is not None:
-        error_dialog.close()
-    del error_dialog
+        with state.lock:
+            state.closed = True
+            available_providers = state.remaining
+            provider_names = list(state.names)
+            provider_results = list(state.results)
+            errors = list(get_errors())
+    finally:
+        try:
+            if p_dialog is not None:
+                p_dialog.close()
+        finally:
+            if error_dialog is not None:
+                error_dialog.close()
 
-    if errors and not payload['silent']:
+    expired = deadline is not None and monotonic() >= deadline
+    if errors and not payload['silent'] and not expired:
         notify("\n".join(errors), ADDON_ICON, time=10000)
 
     if available_providers > 0:
         message = ', '.join(provider_names)
         message = message + translation(32064)
         log.warning(message)
-        if not payload['silent']:
+        if not payload['silent'] and not expired:
             notify(message, ADDON_ICON)
 
     log.debug("all provider_results of %d: %s" % (len(provider_results), repr(provider_results)))
@@ -289,7 +324,7 @@ def got_results(provider, results, state):
         (", sending %d best ones" % max_results) if len(results) > max_results else ""))
 
     with state.lock:
-        if state.closed:
+        if not state.accepts_results():
             return
         state.results.extend(sorted_results)
         state.remaining -= 1
@@ -787,7 +822,41 @@ def get_search_query(definition, key):
         return "dom." + definition['parser'][key]
     return definition['parser'][key]
 
-def cookie_sync(is_silent):
+class SearchExpired(Exception):
+    """The caller's search deadline passed; distinct from network timeouts."""
+
+
+def _require_time(deadline):
+    if deadline is not None and monotonic() >= deadline:
+        raise SearchExpired
+
+
+def _cookie_request(url, deadline, **kwargs):
+    if deadline is None:
+        return requests.get(url, timeout=cookie_sync_timeout, **kwargs)
+
+    _require_time(deadline)
+    response = Future()
+
+    def fetch():
+        # Only the search owner may use the response to update Kodi or cookie state.
+        try:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise SearchExpired
+            response.set_result(requests.get(url, timeout=min(cookie_sync_timeout, remaining), **kwargs))
+        except Exception as error:
+            response.set_exception(error)
+
+    Thread(target=fetch, daemon=True).start()
+    # Don't use result(timeout): its expiry exception is the same type requests may raise.
+    if not wait_futures([response], timeout=max(0, deadline - monotonic())).done:
+        raise SearchExpired
+    _require_time(deadline)
+    return response.result()
+
+
+def cookie_sync(is_silent, deadline=None):
     if not cookie_sync_enabled or not cookie_sync_token:
         return
 
@@ -795,61 +864,58 @@ def cookie_sync(is_silent):
         log.error("Cryptodome Python module is not available for current Kodi version")
         return
 
+    _require_time(deadline)
     cookie_check_defaults()
-
     log.debug("Fetching cookies from Github")
 
-    p_dialog = xbmcgui.DialogProgressBG()
-    if not is_silent:
-        p_dialog.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32166))
-
-    # Try to get url to a Gist's file first, if we have Gist ID
-    if not cookie_sync_gist_id or not cookie_fetch_fileurl():
-        # Try to get both Gist ID and Gist's file url
-        if not cookie_fetch_gist_id():
-            err = "Could not fetch gist id for cookie-sync"
-            log.error(err)
-
-            if not is_silent:
-                p_dialog.close()
-                notify(translation(32167) % (err), image=get_icon_path())
-            del p_dialog
-
-            return
-
-    set_setting_if_changed('cookie_sync_gist_id', cookie_sync_gist_id)
-    set_setting_if_changed('cookie_sync_fileurl', cookie_sync_fileurl)
-
-    userAgent, cookies = cookie_fetch_file()
-    if userAgent:
-        set_setting_if_changed('cookie_sync_useragent', userAgent)
-        log.debug("Persisted user-agent for cookie-sync: %s" % (repr(userAgent)))
-        change_agent(userAgent)
-    if not cookies:
-        if not is_silent:
-            p_dialog.close()
-        del p_dialog
-        return
-
+    p_dialog = None
     err = None
     try:
-        log.debug("Adding %d cookies to http client" % (len(cookies)))
-        client = Client()
-        client._read_cookies()
+        if not is_silent:
+            progress = xbmcgui.DialogProgressBG()
+            progress.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32166))
+            p_dialog = progress
 
-        for cookie in cookies:
-            client.add_cookie(cookie)
+        # First use the known Gist ID; otherwise look up both the ID and the file URL.
+        if not cookie_sync_gist_id or not cookie_fetch_fileurl(deadline):
+            if not cookie_fetch_gist_id(deadline):
+                err = "Could not fetch gist id for cookie-sync"
+                log.error(err)
+                return
 
-        client.save_cookies()
-    except Exception as e:
-        log.error("Failed adding cookies with: %s" % (repr(e)))
-        err = e
+        _require_time(deadline)
+        set_setting_if_changed('cookie_sync_gist_id', cookie_sync_gist_id)
+        set_setting_if_changed('cookie_sync_fileurl', cookie_sync_fileurl)
 
-    if not is_silent:
-        p_dialog.close()
-        if err:
-            notify(translation(32167) % (err), image=get_icon_path())
-    del p_dialog
+        userAgent, cookies = cookie_fetch_file(deadline)
+        _require_time(deadline)
+        if userAgent:
+            set_setting_if_changed('cookie_sync_useragent', userAgent)
+            log.debug("Persisted user-agent for cookie-sync: %s" % (repr(userAgent)))
+            change_agent(userAgent)
+        if not cookies:
+            return
+
+        try:
+            log.debug("Adding %d cookies to http client" % (len(cookies)))
+            client = Client()
+            client._read_cookies()
+
+            for cookie in cookies:
+                client.add_cookie(cookie)
+
+            _require_time(deadline)
+            client.save_cookies()
+        except Exception as e:
+            if deadline is not None and isinstance(e, SearchExpired):
+                raise
+            log.error("Failed adding cookies with: %s" % (repr(e)))
+            err = e
+    finally:
+        if p_dialog is not None:
+            p_dialog.close()
+            if err and (deadline is None or monotonic() < deadline):
+                notify(translation(32167) % (err), image=get_icon_path())
 
 def set_setting_if_changed(key, value):
     # Every set_setting() makes Kodi write the settings file
@@ -861,7 +927,7 @@ def cookie_check_defaults():
     if not cookie_sync_filename:
         cookie_sync_filename = "kevast-gist-default.json"
 
-def cookie_fetch_gist_id():
+def cookie_fetch_gist_id(deadline=None):
     global cookie_sync_gist_id, cookie_sync_fileurl, cookie_sync_content
 
     try:
@@ -869,7 +935,7 @@ def cookie_fetch_gist_id():
         headers = {'Authorization': 'Bearer %s' % cookie_sync_token}
         # Gists list is paginated, the first page alone misses the file for users with many gists
         for page in range(1, 11):
-            resp = requests.get(url, headers=headers, params={'per_page': 100, 'page': page}, timeout=cookie_sync_timeout)
+            resp = _cookie_request(url, deadline, headers=headers, params={'per_page': 100, 'page': page})
             resp_items = json.loads(resp.text)
             if not isinstance(resp_items, list) or not resp_items:
                 break
@@ -880,23 +946,26 @@ def cookie_fetch_gist_id():
                 for k, v in item["files"].items():
                     if "filename" not in v or v["filename"] != cookie_sync_filename:
                         continue
+                    _require_time(deadline)
                     cookie_sync_gist_id = item["id"]
                     cookie_sync_fileurl = v["raw_url"]
                     cookie_sync_content = None  # Gists list does not include files content
 
                     return True
     except Exception as e:
+        if deadline is not None and isinstance(e, SearchExpired):
+            raise
         log.error("Gist list failed with: %s" % (repr(e)))
 
     return False
 
-def cookie_fetch_fileurl():
+def cookie_fetch_fileurl(deadline=None):
     global cookie_sync_gist_id, cookie_sync_fileurl, cookie_sync_content
 
     try:
         url = "https://api.github.com/gists/%s" % (cookie_sync_gist_id)
         headers = {'Authorization': 'Bearer %s' % cookie_sync_token}
-        resp = requests.get(url, headers=headers, timeout=cookie_sync_timeout)
+        resp = _cookie_request(url, deadline, headers=headers)
         item = json.loads(resp.text)
 
         if "files" not in item or "id" not in item:
@@ -904,17 +973,20 @@ def cookie_fetch_fileurl():
         for k, v in item["files"].items():
             if "filename" not in v or v["filename"] != cookie_sync_filename:
                 continue
+            _require_time(deadline)
             cookie_sync_gist_id = item["id"]
             cookie_sync_fileurl = v["raw_url"]
             cookie_sync_content = v["content"] if v.get("content") and not v.get("truncated") else None
 
             return True
     except Exception as e:
+        if deadline is not None and isinstance(e, SearchExpired):
+            raise
         log.error("Gist get failed with: %s" % (repr(e)))
 
     return False
 
-def cookie_fetch_file():
+def cookie_fetch_file(deadline=None):
     try:
         domains_count = 0
         cookies_count = 0
@@ -924,7 +996,7 @@ def cookie_fetch_file():
         if cookie_sync_content:
             resp_items = json.loads(cookie_sync_content)
         else:
-            resp = requests.get(cookie_sync_fileurl, timeout=cookie_sync_timeout)
+            resp = _cookie_request(cookie_sync_fileurl, deadline)
             resp_items = json.loads(resp.text)
 
         expires = int(time.time()) + 1000 * 86400
@@ -966,6 +1038,8 @@ def cookie_fetch_file():
         log.debug("Cookie sync fetched for %d domains, %d cookies" % (domains_count, cookies_count))
         return userAgent, cookies
     except Exception as e:
+        if deadline is not None and isinstance(e, SearchExpired):
+            raise
         log.error("Gist file download failed with: %s" % (repr(e)))
         log.error(traceback.format_exc())
 
