@@ -53,6 +53,7 @@ class Addon:
 
     def getSetting(self, id=None): return self.settings.get(id, "")
     def setSetting(self, id=None, value=None): return None
+    def openSettings(self): return None
     def getLocalizedString(self, id): return "%s"
 
 
@@ -718,6 +719,22 @@ class RadarEntryPoint(ApiTestCase):
             self.run_entry("clear_cookies")
             self.assertFalse(cookies.exists())
         self.assertEqual(imported, [])
+
+    def test_launching_from_program_addons_opens_radar_settings(self):
+        opened = []
+
+        def open_settings(addon):
+            opened.append(addon.radar)
+
+        with mock.patch.object(sys, "path", [SITE, REPO, *sys.path]), \
+             tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(importlib.import_module("radar_engine.client"), "PATH_TEMP", tmp), \
+             mock.patch.object(Addon, "openSettings", open_settings, create=True):
+            self.run_entry()
+            self.assertEqual(opened, [True])
+            self.run_entry("unknown")
+            self.run_entry("clear_cookies")
+        self.assertEqual(opened, [True])
 
 if __name__ == "__main__":
     unittest.main()

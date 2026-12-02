@@ -180,7 +180,7 @@ Radar always uses its own settings (enabled providers, filters, proxy), never th
 ## Project layout
 
 ```
-radar.py                      Kodi script entry point: the Clear cookies maintenance action
+radar.py                      Kodi script entry point: opens the settings from Program add-ons; Clear cookies action
 resources/lib/jacktook_radar/ Public search API for other addons (`from jacktook_radar import api`)
 radar_engine/
   search.py                   Search orchestration, provider threads, result collection
