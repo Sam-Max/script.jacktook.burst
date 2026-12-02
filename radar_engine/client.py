@@ -46,7 +46,7 @@ if get_setting("use_custom_user_agent", bool):
 
 PATH_TEMP = translatePath("special://temp")
 # Driven by the user-configurable "timeout" setting (also used by the
-# overall per-provider search deadline in burst.py) instead of a fixed
+# overall per-provider search deadline in search.py) instead of a fixed
 # constant.
 request_timeout = get_setting("timeout", int)
 # (connect, read) seconds for a single attempt. requests/urllib3's own
@@ -282,7 +282,7 @@ class Client:
             }
 
     def _locate_cookies(self, url=''):
-        cookies_path = os.path.join(PATH_TEMP, 'burst')
+        cookies_path = os.path.join(PATH_TEMP, 'radar')
         if not os.path.exists(cookies_path):
             try:
                 os.makedirs(cookies_path)

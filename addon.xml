@@ -6,7 +6,7 @@
         <import addon="script.module.requests" />
         <import addon="script.module.pycryptodome" optional="true" />
     </requires>
-    <extension point="xbmc.python.script" library="burst.py">
+    <extension point="xbmc.python.script" library="radar.py">
         <provides>executable</provides>
     </extension>
     <extension point="xbmc.python.module" library="resources/lib" />

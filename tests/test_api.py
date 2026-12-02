@@ -2,7 +2,7 @@
 """Tests for the public search API ``jacktook_radar.api`` (S3).
 
 Kodi is stubbed and Jacktook is not needed. No request leaves the machine:
-provider execution (``burst.burst.process``) is replaced by a fake and socket
+provider execution (``radar_engine.search.process``) is replaced by a fake and socket
 connections fail loudly. The caller's own ``Addon()`` is a different addon with
 different settings, so every test also proves Radar reads its own settings.
 """
@@ -17,7 +17,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(REPO, "resources", "lib")
 SITE = os.path.join(REPO, "resources", "site-packages")
 RADAR_ID = "script.jacktook.radar"
-PREFIXES = ("xbmc", "xbmcaddon", "xbmcgui", "xbmcvfs", "kodi_six", "burst", "jacktook_radar",
+PREFIXES = ("xbmc", "xbmcaddon", "xbmcgui", "xbmcvfs", "kodi_six", "burst", "radar_engine", "jacktook_radar",
             "overrides", "antizapret")
 ENGINE = "jacktook_radar._engine"
 
@@ -116,12 +116,12 @@ def api():
 
 def engine():
     api().enabled_providers()  # loads the engine the way a caller does
-    return sys.modules[ENGINE + ".burst"]
+    return sys.modules[ENGINE + ".search"]
 
 
 def raw(name="Movie.2020.1080p.BluRay.x264", size="1.5 GB", seeds=10, peers=3, provider="YTS",
         info_hash="ABCDEF0123456789ABCDEF0123456789ABCDEF01"):
-    """A result as burst.provider.generate_payload builds it."""
+    """A result as radar_engine.provider.generate_payload builds it."""
     return {"name": name, "uri": "magnet:?xt=urn:btih:%s&dn=x" % info_hash, "info_hash": info_hash,
             "size": size, "seeds": seeds, "peers": peers, "language": "en", "provider": provider,
             "icon": "/x/yts.png", "sort_resolution": 4, "sort_balance": 99}
@@ -562,20 +562,24 @@ class EngineLoading(ApiTestCase):
         patch.start()
         self.addCleanup(patch.stop)
         for name in list(sys.modules):
-            if name.split(".")[0] in ("burst", "jacktook_radar"):
+            if name.split(".")[0] in ("burst", "radar_engine", "jacktook_radar"):
                 del sys.modules[name]
 
     def test_caller_owned_engine_package_does_not_shadow_radar(self):
-        caller = _mod("burst", __path__=[])
-        child = _mod("burst.utils", get_enabled_providers=mock.Mock(return_value=[]))
-        caller.utils = child
-        before = {m.__name__: vars(m).copy() for m in (caller, child)}
+        # A caller may own a top-level package named like Radar's engine, old or new.
+        callers = {}
+        for top in ("burst", "radar_engine"):
+            caller = _mod(top, __path__=[])
+            caller.utils = _mod(top + ".utils", get_enabled_providers=mock.Mock(return_value=[]))
+            callers[top] = caller
+        owned = {n: m for n, m in sys.modules.items() if n.split(".")[0] in callers}
+        before = {n: vars(m).copy() for n, m in owned.items()}
         self.assertEqual(api().enabled_providers("movie"), ["YTS"])
-        self.assertEqual({n: m for n, m in sys.modules.items() if n == "burst" or n.startswith("burst.")},
-                         {"burst": caller, "burst.utils": child})
+        self.assertEqual({n: m for n, m in sys.modules.items() if n.split(".")[0] in callers}, owned)
         for name, attrs in before.items():
             self.assertEqual(vars(sys.modules[name]), attrs)
-        child.get_enabled_providers.assert_not_called()
+        for caller in callers.values():
+            caller.utils.get_enabled_providers.assert_not_called()
 
     def test_public_search_without_migration_leaves_legacy_profile_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -625,7 +629,7 @@ class Packaging(unittest.TestCase):
         root = ElementTree.parse(os.path.join(REPO, "addon.xml")).getroot()
         points = {e.get("point"): e.get("library") for e in root.iter("extension")}
         self.assertEqual(points.get("xbmc.python.module"), "resources/lib")
-        self.assertEqual(points.get("xbmc.python.script"), "burst.py")
+        self.assertEqual(points.get("xbmc.python.script"), "radar.py")
 
     def test_api_release_and_documented_minimum_match(self):
         root = ElementTree.parse(os.path.join(REPO, "addon.xml")).getroot()
@@ -636,7 +640,7 @@ class Packaging(unittest.TestCase):
         self.assertIn(minimum, api().__doc__)
 
     def test_import_with_only_resources_lib_on_path(self):
-        """A caller only gets resources/lib on sys.path; api finds burst and site-packages itself."""
+        """A caller only gets resources/lib on sys.path; api finds radar_engine and site-packages itself."""
         code = textwrap.dedent("""
             import sys, types
             sys.path[:] = [p for p in sys.path if p and not p.startswith(%(repo)r)]
@@ -676,7 +680,7 @@ class RadarEntryPoint(ApiTestCase):
     """The repo-root entry point only clears cookies; Jacktook uses jacktook_radar.api."""
 
     def run_entry(self, *args):
-        path = os.path.join(REPO, "burst.py")
+        path = os.path.join(REPO, "radar.py")
         spec = importlib.util.spec_from_file_location("radar_entry_api", path)
         entry = importlib.util.module_from_spec(spec)
         with mock.patch.object(sys, "argv", [path, *args]):
@@ -684,7 +688,7 @@ class RadarEntryPoint(ApiTestCase):
         return entry
 
     def test_no_legacy_jacktook_adapter(self):
-        code = Path(REPO, "burst.py").read_text(encoding="utf-8")
+        code = Path(REPO, "radar.py").read_text(encoding="utf-8")
         for legacy in ("import jacktook", "provider_base", "Provider", "register("):
             self.assertNotIn(legacy, code)
         root = ElementTree.parse(os.path.join(REPO, "addon.xml")).getroot()
@@ -701,11 +705,11 @@ class RadarEntryPoint(ApiTestCase):
         finder = types.SimpleNamespace(find_spec=find_spec)
         with mock.patch.object(sys, "path", [SITE, REPO, *sys.path]), \
              tempfile.TemporaryDirectory() as tmp, \
-             mock.patch.object(importlib.import_module("burst.client"), "PATH_TEMP", tmp), \
+             mock.patch.object(importlib.import_module("radar_engine.client"), "PATH_TEMP", tmp), \
              mock.patch.dict(sys.modules), \
              mock.patch.object(sys, "meta_path", [finder, *sys.meta_path]):
             sys.modules.pop("jacktook", None)
-            cookies = Path(tmp, "burst", "common_cookies.jar")
+            cookies = Path(tmp, "radar", "common_cookies.jar")
             cookies.parent.mkdir()
             cookies.write_text("old cookies", encoding="utf-8")
             self.run_entry()

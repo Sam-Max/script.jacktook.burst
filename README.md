@@ -180,10 +180,10 @@ Radar always uses its own settings (enabled providers, filters, proxy), never th
 ## Project layout
 
 ```
-burst.py                      Kodi script entry point: the Clear cookies maintenance action
+radar.py                      Kodi script entry point: the Clear cookies maintenance action
 resources/lib/jacktook_radar/ Public search API for other addons (`from jacktook_radar import api`)
-burst/
-  burst.py                    Search orchestration, provider threads, result collection
+radar_engine/
+  search.py                   Search orchestration, provider threads, result collection
   provider.py                 Scraping pipeline (HTML and API providers)
   filtering.py                Resolution, quality, size, keyword and language filters
   normalize.py                Title and release-name normalization
@@ -218,7 +218,7 @@ Keep provider-specific logic inside `providers.json`; the Python modules must st
 ## Contributing
 
 - **Broken provider**: open an issue with the tracker name, the search that failed and the relevant log lines.
-- **New provider**: submit a pull request that adds the definition to `burst/providers/providers.json`, or publish it as a custom provider JSON.
+- **New provider**: submit a pull request that adds the definition to `radar_engine/providers/providers.json`, or publish it as a custom provider JSON.
 - **Engine changes**: keep the payload and result format compatible with Jacktook.
 
 ## Credits

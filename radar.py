@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(_ROOT, "resources", "lib"))
 
 
 def clear_cookies():
-    from burst.client import Client
+    from radar_engine.client import Client
 
     client = Client()
     cookies = client._locate_cookies()

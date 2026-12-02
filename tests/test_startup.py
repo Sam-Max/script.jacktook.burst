@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-ENTRY = Path(__file__).resolve().parents[1] / "burst.py"
+ENTRY = Path(__file__).resolve().parents[1] / "radar.py"
 
 
 def test_startup_leaves_legacy_profile_alone(tmp_path, monkeypatch, capsys):
