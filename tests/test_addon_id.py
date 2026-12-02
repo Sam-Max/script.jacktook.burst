@@ -8,9 +8,8 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD_ID = "script.jacktook.burst"
 REPO_URL = "github.com/Sam-Max/" + OLD_ID
-# The old id is intentional in the deprecated legacy stub and the tests.
-# The GitHub repository keeps its name.
-OLD_ID_ALLOWED = ("legacy" + os.sep, "tests" + os.sep)
+# The old id is intentional only in the tests. The GitHub repository keeps its name.
+OLD_ID_ALLOWED = ("tests" + os.sep,)
 TEXT_EXT = (".py", ".xml", ".po", ".pot", ".json", ".md", ".txt", ".cfg", ".sh")
 SKIP_DIRS = ("__pycache__", "site-packages", "odd")
 
