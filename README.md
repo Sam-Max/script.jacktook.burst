@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Kodi 20+](https://img.shields.io/badge/Kodi-20%2B-17B2E7.svg)](https://kodi.tv)
 
-**Jacktook Radar is the torrent provider engine for [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) on Kodi.** It searches 84 tracker definitions in parallel and returns magnet links and `.torrent` URLs to Jacktook, which resolves and plays them. Radar never plays anything by itself.
+**Jacktook Radar is a torrent search provider for Kodi.** It searches 84 tracker definitions in parallel and returns magnet links and `.torrent` URLs to [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) or to other addons through its public API. Radar never plays anything by itself.
 
 It is a fork of [Elementum Burst](https://github.com/elgatito/script.elementum.burst), adapted to Jacktook's provider API.
 
@@ -17,7 +17,7 @@ It is a fork of [Elementum Burst](https://github.com/elgatito/script.elementum.b
 
 ## Quick start
 
-Requirements: Kodi 20 or newer and the [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) addon. Burst feeds Jacktook; without it there is nothing to receive the results.
+Requirements: Kodi 20 or newer. Install the [Jacktook](https://github.com/Sam-Max/plugin.video.jacktook) addon if you want to search from Jacktook. Other addons can use the [public API](#using-radar-from-another-addon) without installing Jacktook.
 
 ### Install from the Jacktook repository (recommended)
 
@@ -27,11 +27,15 @@ Requirements: Kodi 20 or newer and the [Jacktook](https://github.com/Sam-Max/plu
 
 ### Install from ZIP
 
-1. Download `script.jacktook.burst-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.burst/releases).
+1. Download `script.jacktook.radar-*.zip` from [Releases](https://github.com/Sam-Max/script.jacktook.burst/releases).
 2. In Kodi, open **Add-ons → Install from zip file** (enable *Unknown sources* first if Kodi asks).
 3. Select the downloaded ZIP.
 
 Verify the install: open **Add-ons → Program add-ons**, open Jacktook Radar settings and confirm the provider list loads.
+
+### Switching from Jacktook Burst
+
+Uninstall Jacktook Burst and set up Jacktook Radar separately. If you update to the final Burst release, Kodi installs Radar as a dependency, but Radar uses its own profile and does not transfer Burst settings, providers, or overrides.
 
 ## How it works
 
@@ -98,9 +102,9 @@ Definitions are data, not code. Three ways to change them:
 
 | Location | Effect |
 |---|---|
-| `addon_data/script.jacktook.burst/providers/*.json` | Adds new providers and force-enables them |
-| `addon_data/script.jacktook.burst/overrides.json` (or the folder set in **General → Overrides folder**) | Deep-merges changes into built-in definitions |
-| `addon_data/script.jacktook.burst/overrides.py` | Python overrides exposing an `overrides` dict |
+| `addon_data/script.jacktook.radar/providers/*.json` | Adds new providers and force-enables them |
+| `addon_data/script.jacktook.radar/overrides.json` (or the folder set in **General → Overrides folder**) | Deep-merges changes into built-in definitions |
+| `addon_data/script.jacktook.radar/overrides.py` | Python overrides exposing an `overrides` dict |
 
 A definition has these essential fields:
 
@@ -116,10 +120,72 @@ A definition has these essential fields:
 | `is_api`, `api_format` | API-based provider instead of HTML scraping |
 | `public_dns_alias`, `tor_dns_alias` | Alternate domains for blocked or filtered regions |
 
+## Using Radar from another addon
+
+Any Kodi addon can use Radar as a search provider through its public API. Declare the dependency in your `addon.xml`:
+
+```xml
+<requires>
+    <import addon="script.jacktook.radar" version="0.1.0"/>
+</requires>
+```
+
+Then import the API:
+
+```python
+from jacktook_radar import api
+
+api.API_VERSION                                    # "1"
+results = api.search_movie("tt0133093", "The Matrix", year=1999, silent=True)
+for r in results:
+    print(r["name"], r["resolution"], r["size_label"], r["seeds"], r["uri"])
+
+api.search("big buck bunny")                       # free-text search
+api.search_season("tt0944947", "Game of Thrones", 1)
+api.search_episode("tt0944947", "Game of Thrones", 1, 2,
+                   titles={"en": "Game of Thrones", "es": "Juego de tronos"})
+api.search_episode("tt0409591", "Naruto", 1, 5, anime=True)
+api.enabled_providers(kind="movie")                # -> ["YTS", "Knaben", ...]
+```
+
+Signatures:
+
+```python
+api.search(query, silent=False, *, deadline=None)
+api.search_movie(imdb_id, title, year=None, titles=None, silent=False, *, deadline=None)
+api.search_season(imdb_id, title, season, year=None, titles=None, silent=False, *, deadline=None)
+api.search_episode(imdb_id, title, season, episode, year=None, titles=None,
+                   anime=False, silent=False, *, deadline=None)
+api.enabled_providers(kind="movie")   # kind: general, movie, season, episode or anime
+```
+
+`titles` maps language codes to translated titles (keys are lower-cased); it defaults to `{"source": title, "original": title}`.
+
+Pass `deadline=time.monotonic() + 30` to share a 30-second search budget with Radar. `deadline` is an absolute monotonic timestamp, not a duration or wall-clock time. Radar bounds its lock and provider waits, closes its progress dialogs before returning, and returns the results collected before expiry. It does not kill in-flight tracker requests; their late replies cannot update the expired search. Omit `deadline` to use the usual Radar timeouts.
+
+Each search returns a list of dicts:
+
+| Key | Value |
+|---|---|
+| `name` | Release name |
+| `uri` | Magnet link, or torrent URL (may carry `|Header=value` pairs for private trackers) |
+| `info_hash` | Info-hash when the provider gives one, else `""` |
+| `size` | Size in bytes (`int`, `0` when unknown) |
+| `size_label` | Size as the provider shows it, e.g. `"1.5 GB"` (`""` when unknown) |
+| `seeds`, `peers` | Integers |
+| `provider` | Provider display name, e.g. `"YTS"` |
+| `language` | Provider language code, e.g. `"en"` |
+| `resolution` | `"4K"`, `"1440p"`, `"1080p"`, `"720p"`, `"SD"` or `"unknown"` |
+
+`silent=True` hides every progress dialog, error dialog and notification during the search; with the default `silent=False` Radar shows them as it does for Jacktook.
+
+Radar always uses its own settings (enabled providers, filters, proxy), never the calling addon's. Searches in one process run one at a time. With no enabled providers a search returns `[]`; tracker and network errors are logged to the Kodi log and never raised.
+
 ## Project layout
 
 ```
 burst.py                      Jacktook entry point: payload builders and provider registration
+resources/lib/jacktook_radar/ Public search API for other addons (`from jacktook_radar import api`)
 burst/
   burst.py                    Search orchestration, provider threads, result collection
   provider.py                 Scraping pipeline (HTML and API providers)
@@ -145,7 +211,13 @@ python3 scripts/generate_settings.py
 
 Development dependencies live in `requirements.txt` (`pip install -r requirements.txt`).
 
-There is no automated test suite yet: changes are verified manually against live trackers. Keep provider-specific logic inside `providers.json`; the Python modules must stay tracker-agnostic.
+Run the automated tests with:
+
+```bash
+TMPDIR="$(mktemp -d)" uv run -q --with pytest --with-requirements requirements.txt python -m pytest -q -c /dev/null --rootdir . tests
+```
+
+Keep provider-specific logic inside `providers.json`; the Python modules must stay tracker-agnostic.
 
 ## Contributing
 

@@ -8,13 +8,13 @@ import os
 import re
 import socket
 from threading import Lock
-from .kodi import get_setting
+from .kodi import get_setting, RADAR_ADDON_ID
 from .providers.definitions import definitions
 from urllib.parse import urlparse
 import xbmcgui
 import xbmcaddon
 
-ADDON = xbmcaddon.Addon()
+ADDON = xbmcaddon.Addon(RADAR_ADDON_ID)
 ADDON_NAME = ADDON.getAddonInfo("name")
 ADDON_PATH = ADDON.getAddonInfo("path")
 ADDON_ICON = ADDON.getAddonInfo("icon")

@@ -21,9 +21,9 @@ def _mod(name, **attrs):
 
 
 class Addon:
-    def __init__(self, id=None): self.id = id or "script.jacktook.burst"
+    def __init__(self, id=None): self.id = id or "script.jacktook.radar"
     def getAddonInfo(self, key):
-        return {"id": "script.jacktook.burst", "name": "Jacktook Burst", "path": REPO,
+        return {"id": "script.jacktook.radar", "name": "Jacktook Radar", "path": REPO,
                 "icon": "icon.png", "profile": tempfile.gettempdir(), "version": "0.0.92",
                 "author": "Sam-Max"}.get(key, "")
     def getSetting(self, id=None): return DEFAULTS.get(id, "")
@@ -198,7 +198,7 @@ class S3NoElementumProvider(unittest.TestCase):
 class S4Metadata(unittest.TestCase):
     def test_addon_xml(self):
         root = ElementTree.parse(os.path.join(REPO, "addon.xml")).getroot()
-        self.assertEqual(root.get("id"), "script.jacktook.burst")
+        self.assertEqual(root.get("id"), "script.jacktook.radar")
         self.assertRegex(root.get("version"), r"^\d+\.\d+\.\d+$")
         imports = {e.get("addon"): e.get("version") for e in root.iter() if e.tag == "import"}
         self.assertEqual(imports.get("xbmc.python"), "3.0.1")
@@ -212,7 +212,7 @@ class S4Metadata(unittest.TestCase):
 
     def test_settings_xml_references_fork_addon(self):
         xml = src("resources/settings.xml"); ElementTree.fromstring(xml)
-        self.assertIn("script.jacktook.burst", xml)
+        self.assertIn("script.jacktook.radar", xml)
         self.assertNotIn("script.elementum.burst", xml)
 
     def test_catalog_msgids_say_jacktook(self):
@@ -224,7 +224,7 @@ class S4Metadata(unittest.TestCase):
         # S4 "language catalogs say Jacktook" - RED: 17 headers keep script.elementum.burst.
         for po in po_files() + [os.path.join(REPO, "resources", "language", "messages.pot")]:
             head = open(po, encoding="utf-8").read().splitlines()[:4]
-            self.assertTrue(any("script.jacktook.burst" in l for l in head if l.startswith("#")),
+            self.assertTrue(any("script.jacktook.radar" in l for l in head if l.startswith("#")),
                             "%s header still names Elementum" % po)
 
     def test_settings_conditions_reference_existing_neighbours(self):
@@ -260,10 +260,12 @@ def _upstream_ref_available():
 class S5MergeCommit(unittest.TestCase):
     def test_upstream_is_merged_into_history(self):
         git = ["git", "-C", REPO]
-        merges = subprocess.check_output(git + ["rev-list", "--merges", "-n1", "HEAD"], text=True).split()
-        self.assertTrue(merges, "no merge commit in history")
-        self.assertEqual(subprocess.check_output(git + ["rev-parse", merges[0] + "^2"], text=True).strip(),
-                         subprocess.check_output(git + ["rev-parse", "elementum/master"], text=True).strip())
+        upstream = subprocess.check_output(git + ["rev-parse", "elementum/master"], text=True).strip()
+        # Later merges (e.g. main into a feature branch) may follow the upstream merge.
+        merged_parents = subprocess.check_output(
+            git + ["log", "--merges", "--format=%P", "HEAD"], text=True).split("\n")
+        self.assertIn(upstream, [p.split()[1] for p in merged_parents if len(p.split()) > 1],
+                      "elementum/master was not merged into history")
 
 
 class S6Verification(unittest.TestCase):
