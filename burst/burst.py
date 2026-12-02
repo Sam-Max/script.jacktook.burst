@@ -34,7 +34,7 @@ from .provider import process
 from .providers.definitions import definitions, longest
 from .filtering import apply_filters, Filtering, cleanup_results
 from .client import Client, change_agent
-from .utils import ADDON_ICON, notify, translation, sizeof, get_icon_path, get_enabled_providers, get_alias, size_int, domain_matches, add_error, clear_errors, get_errors
+from .utils import ADDON_ICON, ADDON_NAME, notify, translation, sizeof, get_icon_path, get_enabled_providers, get_alias, size_int, domain_matches, add_error, clear_errors, get_errors
 
 log = logging.getLogger(__name__)
 
@@ -215,7 +215,7 @@ def _search(payload, method, state, deadline):
     try:
         if not payload['silent']:
             progress = xbmcgui.DialogProgressBG()
-            progress.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32061))
+            progress.create(ADDON_NAME, translation(32061))
             p_dialog = progress
 
         providers_time = time.time()
@@ -246,7 +246,7 @@ def _search(payload, method, state, deadline):
                     message = ' | '.join(errors)
                     if error_dialog is None:
                         progress = xbmcgui.DialogProgressBG()
-                        progress.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR] errors', message)
+                        progress.create(ADDON_NAME + ' errors', message)
                         error_dialog = progress
                     elif message != error_message:
                         error_dialog.update(-1, message=message)
@@ -873,7 +873,7 @@ def cookie_sync(is_silent, deadline=None):
     try:
         if not is_silent:
             progress = xbmcgui.DialogProgressBG()
-            progress.create('Jacktook [COLOR FFFF6B00]Burst[/COLOR]', translation(32166))
+            progress.create(ADDON_NAME, translation(32166))
             p_dialog = progress
 
         # First use the known Gist ID; otherwise look up both the ID and the file URL.
